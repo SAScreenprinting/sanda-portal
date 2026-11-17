@@ -2684,3 +2684,469 @@
     width: 100%;
   }
 }
+
+/* =====================================================================
+   Sharpen pass: crisper edges, tighter type rhythm, calmer shadows.
+   Wins over the polish pass above by sitting after it in the cascade.
+   ===================================================================== */
+:root {
+  --sa-radius-sm: 8px;
+  --sa-radius-md: 11px;
+  --sa-radius-lg: 16px;
+  --sa-shadow-sm: 0 1px 2px rgba(20, 20, 40, 0.06);
+  --sa-shadow-md: 0 6px 16px rgba(20, 20, 40, 0.08);
+  --sa-shadow-lg: 0 14px 32px rgba(20, 20, 40, 0.14);
+}
+.sa-studio-overlay[data-sa-theme="dark"] {
+  --sa-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.5);
+  --sa-shadow-md: 0 6px 16px rgba(0, 0, 0, 0.45);
+  --sa-shadow-lg: 0 14px 32px rgba(0, 0, 0, 0.55);
+}
+
+/* Calmer buttons: a crisp hairline + flat shadow instead of a colored glow. */
+.sa-designer-btn-primary,
+.sa-studio-add-to-cart {
+  box-shadow: var(--sa-shadow-sm);
+  letter-spacing: 0;
+}
+.sa-designer-btn-primary:hover:not(:disabled),
+.sa-studio-add-to-cart:hover:not(:disabled) {
+  box-shadow: var(--sa-shadow-md);
+  filter: brightness(1.04);
+}
+.sa-studio-segmented button.active,
+.sa-designer-view-switcher button.active {
+  box-shadow: none;
+}
+.sa-studio-live-total {
+  border: 1px solid transparent;
+}
+.sa-studio-live-total:hover {
+  border-color: var(--sa-accent-soft-strong);
+}
+
+/* Canvas stage: quieter grid, no colored glow wash. */
+.sa-studio-canvas-area {
+  background-image: radial-gradient(circle, var(--sa-dot) 1px, transparent 1.4px);
+  background-size: 24px 24px;
+}
+
+/* Tool rail: a slimmer, cleaner active mark. */
+.sa-studio-rail-btn {
+  border-radius: var(--sa-radius-sm);
+  font-weight: 600;
+}
+.sa-studio-rail-btn.active::before {
+  width: 3px;
+  height: 16px;
+  border-radius: 3px;
+}
+.sa-studio-rail-btn svg {
+  stroke-width: 1.7;
+}
+
+/* Panels: crisper corners, a touch more room to breathe. */
+.sa-studio-panel {
+  box-shadow: var(--sa-shadow-md);
+}
+.sa-studio-panel-header {
+  padding: 14px 16px 12px;
+  font-size: 13px;
+  letter-spacing: 0.01em;
+  text-transform: uppercase;
+  color: var(--sa-ink-soft);
+  font-weight: 700;
+}
+.sa-studio-panel-content {
+  padding: 0 16px 18px;
+  gap: 18px;
+}
+.sa-designer-panel {
+  border-radius: var(--sa-radius-sm);
+  box-shadow: none;
+}
+.sa-designer-panel-label {
+  font-size: 10.5px;
+  letter-spacing: 0.07em;
+}
+
+/* Product Details: clearer hierarchy — bigger title, accent price, sharper image frame. */
+.sa-product-info-header {
+  padding: 14px 16px 10px;
+  text-transform: none;
+  letter-spacing: -0.01em;
+}
+.sa-product-info-image {
+  border-radius: var(--sa-radius-sm);
+  box-shadow: var(--sa-shadow-sm);
+}
+.sa-product-info-title {
+  font-size: 15px;
+  line-height: 1.3;
+}
+.sa-product-info-price {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--sa-accent);
+}
+.sa-product-info-description {
+  font-size: 12.5px;
+  border-top: 1px solid var(--sa-border);
+  padding-top: 12px;
+}
+.sa-product-info-options {
+  gap: 0;
+}
+.sa-product-info-option-row {
+  padding: 9px 0;
+  align-items: center;
+}
+.sa-product-info-option-row dt {
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+/* Native selects: a consistent, custom-drawn chevron instead of the browser default. */
+.sa-product-info-option-select,
+.sa-designer-panel select,
+.sa-designer-text-controls select {
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%2362626e' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 7.5L10 12.5L15 7.5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 8px center;
+  background-size: 14px;
+  padding-right: 26px;
+  cursor: pointer;
+  transition: border-color 0.15s var(--sa-ease);
+}
+.sa-product-info-option-select:hover,
+.sa-designer-panel select:hover,
+.sa-designer-text-controls select:hover {
+  border-color: var(--sa-accent);
+}
+.sa-product-info-option-select:focus,
+.sa-designer-panel select:focus,
+.sa-designer-text-controls select:focus {
+  outline: none;
+  border-color: var(--sa-accent);
+  box-shadow: 0 0 0 3px var(--sa-accent-soft);
+}
+
+/* Color swatch pills: sharper, calmer rest state. */
+.sa-product-info-color-swatches button {
+  border-radius: var(--sa-radius-sm);
+  font-weight: 500;
+}
+.sa-product-info-color-swatches button.active {
+  box-shadow: inset 0 0 0 1px var(--sa-accent);
+}
+
+/* Layers dock and floating panels: flat elevation, no glow. */
+.sa-layers-dock {
+  box-shadow: var(--sa-shadow-md);
+  border-radius: var(--sa-radius-md);
+}
+
+/* Notes box matches the same crisper radius/shadow language. */
+.sa-notes-input {
+  border-radius: var(--sa-radius-sm);
+}
+.sa-notes-input:focus {
+  box-shadow: 0 0 0 3px var(--sa-accent-soft);
+}
+
+@media (max-width: 860px) {
+  .sa-studio-panel {
+    border-radius: 16px 16px 0 0;
+  }
+}
+
+/* Font picker: a searchable list that renders each font in its own typeface —
+   native <select> options ignore font-family styling in most browsers. */
+.sa-font-picker {
+  position: relative;
+}
+.sa-font-picker-trigger {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--sa-border);
+  border-radius: var(--sa-radius-sm);
+  background: var(--sa-surface);
+  color: var(--sa-ink);
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s var(--sa-ease);
+}
+.sa-font-picker-trigger span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sa-font-picker-trigger svg {
+  flex: none;
+  color: var(--sa-ink-soft);
+  transition: transform 0.15s var(--sa-ease);
+}
+.sa-font-picker.open .sa-font-picker-trigger svg {
+  transform: rotate(180deg);
+}
+.sa-font-picker-trigger:hover,
+.sa-font-picker.open .sa-font-picker-trigger {
+  border-color: var(--sa-accent);
+}
+.sa-font-picker-panel {
+  margin-top: 6px;
+  border: 1px solid var(--sa-border);
+  border-radius: var(--sa-radius-sm);
+  background: var(--sa-surface);
+  box-shadow: var(--sa-shadow-md);
+  overflow: hidden;
+}
+.sa-font-picker-search {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 9px 10px;
+  border: none;
+  border-bottom: 1px solid var(--sa-border);
+  background: var(--sa-bg);
+  color: var(--sa-ink);
+  font-size: 13px;
+  font-family: inherit;
+}
+.sa-font-picker-search:focus {
+  outline: none;
+}
+.sa-font-picker-list {
+  max-height: 260px;
+  overflow-y: auto;
+  padding: 4px;
+}
+.sa-font-picker-option {
+  display: block;
+  width: 100%;
+  padding: 8px 10px;
+  border: none;
+  background: transparent;
+  color: var(--sa-ink);
+  font-size: 15px;
+  text-align: left;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.sa-font-picker-option:hover {
+  background: var(--sa-bg);
+}
+.sa-font-picker-option.active {
+  background: var(--sa-accent-soft);
+  color: var(--sa-accent);
+  font-weight: 600;
+}
+.sa-font-picker-empty {
+  padding: 14px 10px;
+  font-size: 12.5px;
+  color: var(--sa-ink-soft);
+  text-align: center;
+}
+
+/* Extra text controls: alignment, outline, shadow */
+.sa-align-row {
+  display: flex;
+  gap: 8px;
+}
+.sa-align-row .sa-toggle-btn {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.sa-effect-block {
+  border-top: 1px solid var(--sa-border);
+  padding-top: 12px;
+}
+.sa-effect-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--sa-ink);
+  cursor: pointer;
+}
+.sa-effect-toggle input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--sa-accent);
+  cursor: pointer;
+}
+.sa-effect-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+  flex-wrap: wrap;
+}
+.sa-effect-controls .sa-designer-size-label {
+  flex: 1;
+  min-width: 90px;
+}
+.sa-effect-controls .sa-designer-color-input {
+  margin-left: 0;
+}
+/* Print-ready tips tool */
+.sa-tips-panel {
+  display: grid;
+  gap: 14px;
+}
+.sa-tips-intro {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--sa-ink-soft);
+}
+.sa-tips-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--sa-border);
+  border-radius: 10px;
+  background: var(--sa-accent-soft);
+}
+.sa-tips-tab {
+  padding: 7px 4px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--sa-ink-soft);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.sa-tips-tab--on {
+  background: var(--sa-surface);
+  color: var(--sa-ink);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14);
+}
+.sa-tip {
+  display: grid;
+  gap: 8px;
+  padding: 14px;
+  border: 1px solid var(--sa-border);
+  border-radius: 12px;
+  background: var(--sa-surface);
+}
+.sa-tip-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--sa-ink);
+}
+.sa-tip-num {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--sa-accent);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+}
+.sa-tip-body {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--sa-ink-soft);
+}
+.sa-tip-art {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 2px;
+}
+.sa-tip-fig {
+  margin: 0;
+  display: grid;
+  gap: 6px;
+}
+.sa-tip-frame {
+  position: relative;
+  border-radius: 10px;
+  border: 2px solid #f1b7b7;
+  background: #f7f7fb;
+  overflow: hidden;
+}
+.sa-tip-fig--do .sa-tip-frame {
+  border-color: #9bd8b4;
+}
+.sa-tip-frame > svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.sa-tip-badge {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #dc2626;
+  color: #fff;
+}
+.sa-tip-fig--do .sa-tip-badge {
+  background: #16a34a;
+}
+.sa-tip-fig figcaption {
+  font-size: 11.5px;
+  line-height: 1.35;
+  color: var(--sa-ink-soft);
+}
+.sa-tip-fig figcaption b {
+  color: #dc2626;
+}
+.sa-tip-fig--do figcaption b {
+  color: #16a34a;
+}
+.sa-tips-file {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--sa-accent-soft);
+}
+.sa-tips-file ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--sa-ink);
+}
+.sa-designer-tips-link {
+  margin-top: 10px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--sa-accent);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+[data-sa-theme="dark"] .sa-tip-num {
+  background: var(--sa-accent);
+}

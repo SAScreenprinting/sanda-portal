@@ -86,7 +86,7 @@ export default function Billing() {
   async function remove(i) {
     if (!window.confirm(`Delete ${i.invoice_number}? The client will no longer see it.`)) return;
     const { ok, out } = await call('DELETE', `/api/admin/invoices?id=${encodeURIComponent(i.id)}`);
-    setMsg(ok ? { tone: 'ok', text: `${i.invoice_number} deleted.` } : { tone: 'bad', text: out.error || 'Could not delete.' });
+    setMsg(ok ? { tone: out.warning ? 'bad' : 'ok', text: out.warning || `${i.invoice_number} deleted.` } : { tone: 'bad', text: out.error || 'Could not delete.' });
     inv.reload();
   }
 

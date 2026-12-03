@@ -34,6 +34,7 @@ export default function BillingPage() {
   const [quote, setQuote] = useState({ description: '', qty: '', notes: '' });
   const [quoteState, setQuoteState] = useState(''); // '' | sending | sent | error
   const [copied, setCopied] = useState('');
+  const [storeOrders, setStoreOrders] = useState([]);
 
   useEffect(() => {
     (async () => {
@@ -44,6 +45,8 @@ export default function BillingPage() {
       if (prof) setProfile(prof);
       const { data } = await supabase.from('invoices').select('*').eq('client_id', user.id).order('created_at', { ascending: false });
       setInvoices(data || []);
+      // which store orders an invoice's shipping came from
+      fetch('/api/pod-orders', { cache: 'no-store' }).then((r) => r.json()).then((d) => setStoreOrders(d.orders || [])).catch(() => {});
     })();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -136,6 +139,14 @@ export default function BillingPage() {
             <h2>{viewing.invoice_number}</h2>
             <p style={{ marginBottom: 16 }}>Due {fmtDate(viewing.due_date)}</p>
             <div className="sp-num" style={{ margin: '0 0 22px', fontSize: 38 }}>{money(viewing.amount)}</div>
+            {storeOrders.some((o) => o.shipping?.invoice === viewing.invoice_number) && (
+              <div style={{ marginBottom: 20 }}>
+                <div className="sp-label" style={{ marginBottom: 8 }}>Shipping your customers paid</div>
+                {storeOrders.filter((o) => o.shipping?.invoice === viewing.invoice_number).map((o) => (
+                  <div key={o.id} style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 0' }}><span>Order {o.name}</span><span>{money(o.shipping.paid)}</span></div>
+                ))}
+              </div>
+            )}
             {viewing.pdf_url && <a href={viewing.pdf_url} target="_blank" rel="noopener noreferrer" className="sp-link" style={{ marginBottom: 20, display: 'inline-flex' }}>Download invoice <Arrow /></a>}
 
             {viewing.paid ? (

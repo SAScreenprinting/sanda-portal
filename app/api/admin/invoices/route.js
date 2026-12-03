@@ -1,4 +1,6 @@
 import { getAuth, unauthorized, forbidden, serviceDb } from '@/lib/apiAuth';
+import { createInvoice } from '@/lib/invoices';
+import { podShipping } from '@/lib/podShipping';
 
 export const dynamic = 'force-dynamic';
 
@@ -30,22 +32,7 @@ export async function POST(request) {
   if (!Number.isFinite(amount) || amount <= 0) return Response.json({ error: 'Enter an amount greater than zero.' }, { status: 400 });
   if (!b.due_date) return Response.json({ error: 'Choose a due date.' }, { status: 400 });
 
-  const db = serviceDb();
-  // Next invoice number: INV-1001, INV-1002, ... (based on the highest existing number, not the row count)
-  const { data: existing } = await db.from('invoices').select('invoice_number');
-  const highest = (existing || []).reduce((m, r) => Math.max(m, Number(String(r.invoice_number || '').replace(/\D/g, '')) || 0), 1000);
-  const invoice_number = `INV-${highest + 1}`;
-
-  const { data, error } = await db.from('invoices').insert({
-    client_id: b.client_id,
-    order_id: b.order_id || null,
-    invoice_number,
-    amount: Math.round(amount * 100) / 100,
-    due_date: b.due_date,
-    paid: false,
-    venmo_link: b.venmo_link || null,
-    zelle_info: b.zelle_info || null,
-  }).select().single();
+  const { data, error } = await createInvoice(serviceDb(), { ...b, amount });
   if (error) return Response.json({ error: error.message }, { status: 500 });
   return Response.json({ ok: true, invoice: data });
 }
@@ -85,7 +72,14 @@ export async function DELETE(request) {
   if (!auth.isAdmin) return forbidden();
   const id = new URL(request.url).searchParams.get('id');
   if (!id) return Response.json({ error: 'id required' }, { status: 400 });
-  const { error } = await serviceDb().from('invoices').delete().eq('id', id);
+  const db = serviceDb();
+  const { data: gone } = await db.from('invoices').select('invoice_number').eq('id', id).maybeSingle();
+  const { error } = await db.from('invoices').delete().eq('id', id);
   if (error) return Response.json({ error: error.message }, { status: 500 });
+  // If this invoice billed store shipping, those orders can be billed again.
+  if (gone?.invoice_number) {
+    const freed = await podShipping({ intent: 'release', invoice: gone.invoice_number });
+    if (!freed.ok) return Response.json({ ok: true, warning: 'Deleted, but any store shipping on it could not be marked unbilled again.' });
+  }
   return Response.json({ ok: true });
 }

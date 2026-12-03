@@ -11,6 +11,8 @@ import AdminBilling from './sections/Billing';
 import AdminSettings from './sections/Settings';
 import NewDesign from './sections/NewDesign';
 import CustomDesign from './sections/CustomDesign';
+import ShippingLabel from './sections/ShippingLabel';
+import ShippingBilling from './sections/ShippingBilling';
 import { adminLabel, awaitingClient } from '@/lib/designApproval';
 
 const ADMIN_PASSWORD = process.env.NEXT_PUBLIC_ADMIN_PASSWORD || 'sanda2024admin';
@@ -74,7 +76,8 @@ export default function AdminPage() {
   const [podView, setPodView]       = useState(null);
   const [podBg, setPodBg]           = useState('checker');
   const [podZoom, setPodZoom]       = useState(1);
-  const loadPodOrders = () => fetch('/api/pod-orders?all=true', { cache:'no-store' }).then(r=>r.json()).then(d=>setPodOrders(d.orders||[])).catch(()=>setPodOrders([]));
+  const [podLabels, setPodLabels]   = useState(false); // the app server has a shipping account set up
+  const loadPodOrders = () => fetch('/api/pod-orders?all=true', { cache:'no-store' }).then(r=>r.json()).then(d=>{ setPodOrders(d.orders||[]); setPodLabels(!!d.labels); return d.orders||[]; }).catch(()=>{ setPodOrders([]); return []; });
   async function podAct(id, body) {
     setPodBusy(true); setPodMsg('');
     const res = await fetch(`/api/pod-orders/${id}`, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body) });
@@ -616,6 +619,7 @@ export default function AdminPage() {
           <div style={s.sec}>
             <h1 style={s.h1}>S&A POD</h1>
             <p style={{...s.sub,color:'#e4e4e7'}}>Sales of POD client designs. Print each order, then ship it with a tracking number. The tracking number goes straight to the client's store and emails their customer.</p>
+            <ShippingBilling orders={podOrders} onChanged={loadPodOrders}/>
             <div style={{display:'flex',gap:8,marginBottom:18,flexWrap:'wrap'}}>
               {[['open','Open'],['new','New'],['in_production','In production'],['shipped','Shipped'],['cancelled','Cancelled'],['all','All']].map(([k,l])=>(
                 <button key={k} onClick={()=>setPodFilter(k)} style={{padding:'8px 14px',border:'1px solid '+(podFilter===k?'#ffc800':'#34343a'),background:podFilter===k?'#ffc800':'transparent',color:podFilter===k?'#000':'#f4f4f5',fontSize:13,fontWeight:700,cursor:'pointer'}}>{l}{podOrders?` (${podOrders.filter(o=>k==='all'?true:k==='open'?(o.status==='new'||o.status==='in_production'):o.status===k).length})`:''}</button>
@@ -687,9 +691,10 @@ export default function AdminPage() {
                     </div>
                     {podMsg && <div style={{padding:'10px 12px',border:'1px solid '+(podMsg.startsWith('ok:')?'rgba(52,211,153,0.5)':'rgba(248,113,113,0.5)'),color:podMsg.startsWith('ok:')?'#34d399':'#fca5a5',fontSize:13}}>{podMsg.slice(podMsg.indexOf(':')+1)}</div>}
                     {open.status==='new' && <button disabled={podBusy} onClick={()=>podAct(open.id,{intent:'in_production'})} style={{padding:'12px',background:'#ffc800',color:'#000',border:'none',fontWeight:800,fontSize:14,cursor:'pointer'}}>Start production</button>}
+                    {open.status!=='cancelled' && <ShippingLabel key={open.id} order={open} ready={podLabels} onChanged={loadPodOrders} onTracking={(carrier,number)=>setPodTrack({carrier,number})}/>}
                     {open.status!=='cancelled' && (
                       <div style={{display:'grid',gap:8}}>
-                        <div style={{fontWeight:700,color:'#f4f4f5',fontSize:14}}>Shipping</div>
+                        <div style={{fontWeight:700,color:'#f4f4f5',fontSize:14}}>Tracking</div>
                         <select value={podTrack.carrier} onChange={e=>setPodTrack(t=>({...t,carrier:e.target.value}))} style={{padding:'10px',background:'#070708',border:'1px solid #34343a',color:'#f4f4f5',fontSize:14,borderRadius:10}}>
                           {['USPS','UPS','FedEx','DHL','Other'].map(c=><option key={c}>{c}</option>)}
                         </select>

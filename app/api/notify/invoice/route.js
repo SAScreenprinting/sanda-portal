@@ -37,7 +37,7 @@ ${due ? `<p style="margin:0;font-size:13px;color:#6b7280;">Due ${esc(due)}</p>` 
 </div>
 <a href="${portalUrl}" style="display:inline-block;background:#1a1a1a;color:white;padding:13px 28px;border-radius:8px;text-decoration:none;font-size:14px;font-weight:600;">View and pay invoice</a>
 </td></tr>
-<tr><td style="padding:20px 32px;border-top:1px solid #f3f4f6;"><p style="margin:0;font-size:12px;color:#9ca3af;">Questions? Reply to this email or message us in the portal.<br>S&amp;A Screen Printing · 195 Crosby Ave, Paterson NJ 07502 · (201) 949-8343</p></td></tr>
+<tr><td style="padding:20px 32px;border-top:1px solid #f3f4f6;"><p style="margin:0;font-size:12px;color:#9ca3af;">Questions? Reply to this email or message us in the portal.<br>S&amp;A Screen Printing · 195 Crosby Ave, Paterson NJ 07502 · (862) 283-8643</p></td></tr>
 </table></td></tr></table></body></html>`;
 
     const res = await fetch('https://api.resend.com/emails', {

@@ -150,7 +150,7 @@ export default function BillingPage() {
                   </button>
                 )}
                 {!viewing.venmo_link && !viewing.zelle_info && (
-                  <p style={{ margin: 0 }}>To arrange payment, call <a href="tel:+12019498343" style={{ color: 'var(--y)' }}>(201) 949-8343</a> or email <a href="mailto:sascreenprinting@outlook.com" style={{ color: 'var(--y)' }}>sascreenprinting@outlook.com</a> and mention {viewing.invoice_number}.</p>
+                  <p style={{ margin: 0 }}>To arrange payment, call <a href="tel:+18622838643" style={{ color: 'var(--y)' }}>(862) 283-8643</a> or email <a href="mailto:sascreenprinting@outlook.com" style={{ color: 'var(--y)' }}>sascreenprinting@outlook.com</a> and mention {viewing.invoice_number}.</p>
                 )}
               </>
             )}

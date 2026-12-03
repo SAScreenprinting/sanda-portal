@@ -3,6 +3,7 @@ import { createClient } from '@/lib/supabase-server';
 import { getAuth, forbidden } from '@/lib/apiAuth';
 import { sendDesignReviewEmail } from '@/lib/designEmail';
 import { makeSku } from '@/lib/designSku';
+import { CLIENT_REVIEW, awaitingClient } from '@/lib/designApproval';
 
 export const dynamic = 'force-dynamic';
 
@@ -17,7 +18,7 @@ export async function GET(request, { params }) {
   return Response.json({ design: data });
 }
 
-// Admin only: move a design through Submitted, In Setup and Live
+// Admin only: move a design through Submitted, In Setup and Live, or send it to the client for approval
 export async function PATCH(request, { params }) {
   const auth = await getAuth();
   if (!auth.user) return Response.json({ error: 'Not signed in' }, { status: 401 });
@@ -35,10 +36,22 @@ export async function PATCH(request, { params }) {
     if (e3) return Response.json({ error: e3.message }, { status: 500 });
     return Response.json({ ok: true, sku: clean });
   }
-  if (!['Submitted', 'Approved', 'Denied', 'In Setup', 'Live'].includes(status)) return Response.json({ error: 'Invalid status' }, { status: 400 });
+  if (!['Submitted', 'Approved', 'Denied', 'In Setup', 'Live', CLIENT_REVIEW].includes(status)) return Response.json({ error: 'Invalid status' }, { status: 400 });
   const db = createServiceClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY);
   const { data: row } = await db.from('saved_designs').select('id, name, client_id, product').eq('id', id).maybeSingle();
   if (!row) return Response.json({ error: 'Not found' }, { status: 404 });
+  if (status === CLIENT_REVIEW) {
+    if (row.product?.createdBy !== 'S&A') return Response.json({ error: 'Only designs S&A made can be sent to the client for approval.' }, { status: 400 });
+    const { data: client } = await db.from('profiles').select('email, is_admin').eq('id', row.client_id).maybeSingle();
+    if (!client || client.is_admin || row.client_id === auth.user.id) return Response.json({ error: 'This design is on your own account, so there is no client to approve it.' }, { status: 400 });
+    const product = { ...row.product, status, needsClientApproval: true, clientApprovedAt: null, clientNote: '', reviewNote: '', sku: row.product.sku || makeSku(row.product) };
+    const { error: e4 } = await db.from('saved_designs').update({ product, updated_at: new Date().toISOString() }).eq('id', id);
+    if (e4) return Response.json({ error: e4.message }, { status: 500 });
+    const sent = row.product.status !== CLIENT_REVIEW && await sendDesignReviewEmail({ to: client.email, status: 'Assigned', design: { ...row, product }, origin: new URL(request.url).origin });
+    return Response.json({ ok: true, emailed: !!sent, sku: product.sku });
+  }
+  // A design waiting on the client can be withdrawn (Denied), but only the client can approve it
+  if (['Approved', 'In Setup', 'Live'].includes(status) && awaitingClient(row.product)) return Response.json({ error: 'The client has to approve this design. Use "Send to client for approval".' }, { status: 400 });
   const { error } = await db.from('saved_designs').update({ product: { ...(row.product || {}), status, reviewNote: status === 'Denied' ? (note || '') : (row.product?.reviewNote && status !== 'Approved' ? row.product.reviewNote : ''), reviewedAt: new Date().toISOString(), sku: (status === 'Approved' || status === 'In Setup' || status === 'Live') ? (row.product?.sku || makeSku(row.product)) : row.product?.sku }, updated_at: new Date().toISOString() }).eq('id', id);
   if (error) return Response.json({ error: error.message }, { status: 500 });
 

@@ -1,11 +1,11 @@
 'use client';
 import { useMemo, useState } from 'react';
 import { createClient } from '@/lib/supabase';
-import { buildVariantSkus } from '@/lib/designSku';
+import { buildVariantSkus, cleanSkuEnd, VIEWS } from '@/lib/designSku';
 import './../../../components/admin.css';
 
 // Build a POD product by hand: upload the artwork and a picture per color, type the blank's name, choose colors and sizes.
-// Every color/size gets its own SKU (POD-<design number>-<color>-<size>) and the design lands approved in the client's account.
+// Every color/size gets its own SKU (POD-<design number>-<color>-<size>). A client's design waits for their approval.
 
 const PRESET_SIZES = ['XS', 'S', 'M', 'L', 'XL', '2XL', '3XL', '4XL', '5XL'];
 const ACCEPT = 'image/png,image/jpeg,image/webp';
@@ -49,6 +49,22 @@ function Picture({ url, size = 56 }) {
   );
 }
 
+// One labelled picture slot: shows what was uploaded for that side, with upload, replace and remove.
+function Slot({ label, url, shrink, busy, setBusy, onDone, onError, onRemove }) {
+  return (
+    <div style={{ display: 'grid', justifyItems: 'center', gap: 6, padding: 10, border: `1px ${url ? 'solid' : 'dashed'} var(--ad-line2, #34343a)`, borderRadius: 12 }}>
+      <div style={{ fontSize: 12, fontWeight: 700 }}>{label}</div>
+      <Picture url={url} size={72} />
+      <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', justifyContent: 'center' }}>
+        <UploadButton label={url ? 'Replace' : 'Upload'} shrink={shrink} busy={busy} setBusy={setBusy} onDone={onDone} onError={onError} />
+        {url ? <button type="button" className="ad-btn ad-btn--sm" aria-label={`Remove ${label}`} onClick={onRemove}>Remove</button> : null}
+      </div>
+    </div>
+  );
+}
+
+const SLOT_GRID = { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(118px, 1fr))', gap: 10 };
+
 // A button that picks a file, uploads it and reports the link.
 function UploadButton({ label, onDone, onError, shrink, busy, setBusy }) {
   return (
@@ -66,12 +82,12 @@ function UploadButton({ label, onDone, onError, shrink, busy, setBusy }) {
   );
 }
 
-export default function CustomDesign({ clients, onClose }) {
-  const [who, setWho] = useState('');
-  const [title, setTitle] = useState('');
+export default function CustomDesign({ clients, onClose, initialClient = '', initialTitle = '', initialPrint = null }) {
+  const [who, setWho] = useState(initialClient);
+  const [skuEnds, setSkuEnds] = useState({}); // typed SKU endings, keyed `${colorId}|${size}`
+  const [title, setTitle] = useState(initialTitle);
   const [blank, setBlank] = useState('');
-  const [front, setFront] = useState(null);
-  const [back, setBack] = useState(null);
+  const [prints, setPrints] = useState(initialPrint ? { Front: initialPrint } : {}); // print file per side: { url, name }
   const [colors, setColors] = useState([]);
   const [sizes, setSizes] = useState(['S', 'M', 'L', 'XL', '2XL', '3XL']);
   const [off, setOff] = useState({}); // combinations switched off, keyed `${colorId}|${size}`
@@ -83,7 +99,7 @@ export default function CustomDesign({ clients, onClose }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [done, setDone] = useState(null);
-  const [showSkus, setShowSkus] = useState(true);
+  const [itemCode, setItemCode] = useState('');
 
   const setBusyKey = (k) => (v) => setBusy((b) => ({ ...b, [k]: v }));
   const uploading = Object.values(busy).some(Boolean);
@@ -94,7 +110,7 @@ export default function CustomDesign({ clients, onClose }) {
     setColors((cur) => {
       const have = new Set(cur.map((c) => c.name.toLowerCase()));
       const add = [];
-      for (const n of names) if (!have.has(n.toLowerCase())) { have.add(n.toLowerCase()); add.push({ id: nextId++, name: n, image: null }); }
+      for (const n of names) if (!have.has(n.toLowerCase())) { have.add(n.toLowerCase()); add.push({ id: nextId++, name: n, pictures: {} }); }
       return [...cur, ...add];
     });
     setColorText('');
@@ -106,32 +122,42 @@ export default function CustomDesign({ clients, onClose }) {
   };
   const toggleSize = (s) => setSizes((cur) => (cur.includes(s) ? cur.filter((x) => x !== s) : [...cur, s]));
   const patchColor = (id, patch) => setColors((cur) => cur.map((c) => (c.id === id ? { ...c, ...patch } : c)));
+  const setPicture = (id, view, url) => setColors((cur) => cur.map((c) => (c.id === id ? { ...c, pictures: { ...c.pictures, [view]: url } } : c)));
+  const setPrint = (view, val) => setPrints((p) => ({ ...p, [view]: val }));
+  const hasPicture = () => Object.values(prints).some(Boolean) || colors.some((c) => Object.values(c.pictures).some(Boolean));
   const flip = (id, size) => setOff((o) => ({ ...o, [`${id}|${size}`]: !o[`${id}|${size}`] }));
 
-  const variants = useMemo(() => colors.flatMap((c) => sizes.filter((s) => !off[`${c.id}|${s}`]).map((s) => [c.name, s])), [colors, sizes, off]);
-  const skus = useMemo(() => (variants.length ? buildVariantSkus('######', ['Color', 'Size'], variants) : []), [variants]);
   const orderedSizes = useMemo(() => {
     // Keep the usual order for the standard sizes, then any custom ones in the order they were added.
     const known = PRESET_SIZES.filter((s) => sizes.includes(s));
     return [...known, ...sizes.filter((s) => !PRESET_SIZES.includes(s))];
   }, [sizes]);
+  const rows = useMemo(() => colors.flatMap((c) => orderedSizes.filter((s) => !off[`${c.id}|${s}`]).map((s) => ({ key: `${c.id}|${s}`, color: c.name, size: s }))), [colors, orderedSizes, off]);
+  const variants = useMemo(() => rows.map((r) => [r.color, r.size]), [rows]);
+  const autoEnds = useMemo(() => (variants.length ? buildVariantSkus('######', ['Color', 'Size'], variants).map((s) => s.replace('POD-######-', '')) : []), [variants]);
+  // The ending of one SKU: what was typed for it, else the item code plus color and size, else the automatic one.
+  const endFor = (r, i) => cleanSkuEnd(skuEnds[r.key]) || (cleanSkuEnd(itemCode) ? cleanSkuEnd(`${itemCode}-${autoEnds[i]}`) : autoEnds[i]);
 
   const save = async (e) => {
     e.preventDefault();
     setError('');
     if (!title.trim()) return setError('Enter a product name.');
     if (!blank.trim()) return setError('Enter the blank (the garment name, for example "Gildan 64000").');
-    if (!front) return setError('Upload the artwork (the print file).');
     if (!variants.length) return setError('Choose at least one color and size.');
+    if (!hasPicture()) return setError('Add at least one product picture (a color picture or a print file).');
+    const ends = rows.map(endFor);
+    const repeated = ends.find((x, i) => ends.indexOf(x) !== i);
+    if (repeated) return setError(`Two variants have the SKU ending ${repeated}. Give each one a different ending.`);
     setSaving(true);
     try {
       const res = await fetch('/api/designs/custom', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           forClientId: who || undefined, title, blank, cost, suggested,
-          artwork: { front: front.url, back: back?.url || null },
-          colors: colors.map((c) => ({ name: c.name, image: c.image })),
+          artwork: Object.fromEntries(Object.entries(prints).filter(([, f]) => f).map(([view, f]) => [view, f.url])),
+          colors: colors.map((c) => ({ name: c.name, image: c.pictures.Front || null, images: c.pictures })),
           sizes: orderedSizes, variants,
+          skuEnds: rows.map((r, i) => (cleanSkuEnd(skuEnds[r.key]) || cleanSkuEnd(itemCode) ? [r.color, r.size, endFor(r, i)] : null)).filter(Boolean),
         }),
       });
       const j = await res.json().catch(() => ({}));
@@ -149,9 +175,9 @@ export default function CustomDesign({ clients, onClose }) {
         <div className="ad-modal" style={modal} onClick={(e) => e.stopPropagation()}>
           <div className="ad-drawer-head"><h2>Product created</h2><button type="button" className="ad-btn ad-btn--sm" onClick={() => onClose(true)}>Close</button></div>
           <div className="ad-notice ad-notice--ok">
-            Design #{done.designNumber} was saved{done.forClient ? ` to ${done.forClient}` : ' to your own account'}, already approved with {done.variants.length} SKUs.
-            {done.forClient ? (done.emailed ? ' They were emailed.' : ' (They could not be emailed.)') : ''}
-            {done.forClient ? ' They can add it from the Add products screen in their S&A POD app.' : ''}
+            {done.needsClientApproval ? `Design #${done.designNumber} was sent to ${done.forClient} for approval, with ${done.variants.length} SKUs.` : `Design #${done.designNumber} was saved to your own account, already approved with ${done.variants.length} SKUs.`}
+            {done.needsClientApproval ? (done.emailed ? ' They were emailed.' : ' (They could not be emailed.)') : ''}
+            {done.needsClientApproval ? ' Once they approve it in the portal, they can add it from the Add products screen in their S&A POD app.' : ''}
           </div>
           <div className="ad-tablewrap"><table className="ad-table"><thead><tr><th>SKU</th><th>Color</th><th>Size</th></tr></thead>
             <tbody>{done.variants.map((v) => <tr key={v.sku}><td style={{ fontFamily: 'monospace' }}>{v.sku}</td><td>{v.color}</td><td>{v.size}</td></tr>)}</tbody></table></div>
@@ -164,7 +190,7 @@ export default function CustomDesign({ clients, onClose }) {
   return (
     <div className="ad-overlay ad-overlay--center">
       <form className="ad-modal" style={modal} onSubmit={save}>
-        <div className="ad-drawer-head"><h2>Custom product</h2><button type="button" className="ad-btn ad-btn--sm" onClick={onClose}>Close</button></div>
+        <div className="ad-drawer-head"><h2>Add a product</h2><button type="button" className="ad-btn ad-btn--sm" onClick={onClose}>Close</button></div>
         {error ? <div className="ad-notice ad-notice--bad">{error}</div> : null}
 
         <div className="ad-form">
@@ -178,38 +204,34 @@ export default function CustomDesign({ clients, onClose }) {
           <div className="ad-field"><label>Blank (the garment)</label><input className="ad-input" value={blank} onChange={(e) => setBlank(e.target.value)} placeholder="Gildan 64000 Softstyle" /></div>
         </div>
 
-        <div className="ad-section-title" style={{ marginTop: 22 }}>Artwork</div>
-        <div style={{ display: 'flex', gap: 22, flexWrap: 'wrap' }}>
-          {[['Front print file (required)', front, setFront, 'front'], ['Back print file (optional)', back, setBack, 'back']].map(([label, val, setVal, key]) => (
-            <div key={key} style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-              <Picture url={val?.url} size={76} />
-              <div style={{ display: 'grid', gap: 6 }}>
-                <div className="ad-muted" style={{ fontSize: 13 }}>{label}</div>
-                <div style={{ display: 'flex', gap: 6 }}>
-                  <UploadButton label={val ? 'Replace' : 'Upload'} busy={!!busy[key]} setBusy={setBusyKey(key)} onDone={(url, file) => setVal({ url, name: file.name })} onError={setError} />
-                  {val ? <button type="button" className="ad-btn ad-btn--sm" onClick={() => setVal(null)}>Remove</button> : null}
-                </div>
-                {val ? <div className="ad-muted" style={{ fontSize: 12 }}>{val.name}</div> : null}
-              </div>
-            </div>
+        <div className="ad-section-title" style={{ marginTop: 22 }}>Print files <span className="ad-muted" style={{ fontWeight: 400 }}>(the artwork you print; optional now, add them before you print)</span></div>
+        <div style={SLOT_GRID}>
+          {VIEWS.map((view) => (
+            <Slot key={view} label={view} url={prints[view]?.url} busy={!!busy[view]} setBusy={setBusyKey(view)} onError={setError}
+              onDone={(url, file) => setPrint(view, { url, name: file.name })} onRemove={() => setPrint(view, null)} />
           ))}
         </div>
 
-        <div className="ad-section-title" style={{ marginTop: 22 }}>Colors</div>
-        <p className="ad-muted" style={{ margin: '0 0 10px', fontSize: 13 }}>Type a color (or paste several separated by commas), then add a picture of that color with your design on it. That picture shows when a shopper picks the color.</p>
+        <div className="ad-section-title" style={{ marginTop: 22 }}>Colors and product pictures</div>
+        <p className="ad-muted" style={{ margin: '0 0 10px', fontSize: 13 }}>Type a color (or paste several separated by commas), then add its pictures with your design on it. They show when a shopper picks that color.</p>
         <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
           <input className="ad-input" style={{ flex: 1 }} value={colorText} onChange={(e) => setColorText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addColors(); } }} placeholder="Black, Navy, Sport Grey" />
           <button type="button" className="ad-btn" onClick={addColors}>Add colors</button>
         </div>
-        {colors.length === 0 ? <div className="ad-muted" style={{ fontSize: 13 }}>No colors yet.</div> : (
-          <div style={{ display: 'grid', gap: 8 }}>
+        {colors.length === 0 ? <div className="ad-muted" style={{ fontSize: 13 }}>No colors yet. Add a color to get its Front, Back and side picture slots.</div> : (
+          <div style={{ display: 'grid', gap: 16 }}>
             {colors.map((c) => (
-              <div key={c.id} style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-                <Picture url={c.image} />
-                <input className="ad-input" style={{ flex: '1 1 160px', minWidth: 140 }} value={c.name} onChange={(e) => patchColor(c.id, { name: e.target.value })} />
-                <UploadButton label={c.image ? 'Replace picture' : 'Add picture'} shrink busy={!!busy[`c${c.id}`]} setBusy={setBusyKey(`c${c.id}`)} onDone={(url) => patchColor(c.id, { image: url })} onError={setError} />
-                {c.image ? <button type="button" className="ad-btn ad-btn--sm" onClick={() => patchColor(c.id, { image: null })}>Remove picture</button> : null}
-                <button type="button" className="ad-btn ad-btn--sm ad-btn--danger" onClick={() => setColors((cur) => cur.filter((x) => x.id !== c.id))}>Delete color</button>
+              <div key={c.id} style={{ display: 'grid', gap: 8 }}>
+                <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+                  <input className="ad-input" aria-label="Color name" style={{ flex: '0 1 260px' }} value={c.name} onChange={(e) => patchColor(c.id, { name: e.target.value })} />
+                  <button type="button" className="ad-btn ad-btn--sm ad-btn--danger" onClick={() => setColors((cur) => cur.filter((x) => x.id !== c.id))}>Delete color</button>
+                </div>
+                <div style={SLOT_GRID}>
+                  {VIEWS.map((view) => (
+                    <Slot key={view} label={`${view}`} url={c.pictures[view]} shrink busy={!!busy[`c${c.id}${view}`]} setBusy={setBusyKey(`c${c.id}${view}`)} onError={setError}
+                      onDone={(url) => setPicture(c.id, view, url)} onRemove={() => setPicture(c.id, view, null)} />
+                  ))}
+                </div>
               </div>
             ))}
           </div>
@@ -240,21 +262,24 @@ export default function CustomDesign({ clients, onClose }) {
           </>
         ) : null}
 
-        {variants.length > 0 ? (
-          <>
-            <div className="ad-section-title" style={{ marginTop: 22, cursor: 'pointer' }} onClick={() => setShowSkus((v) => !v)}>SKUs {showSkus ? '▾' : '▸'} <span className="ad-muted" style={{ fontWeight: 400 }}>— the ###### becomes the design number when you save</span></div>
-            {showSkus ? (
-              <div className="ad-tablewrap" style={{ maxHeight: 220, overflowY: 'auto' }}><table className="ad-table"><thead><tr><th>SKU</th><th>Color</th><th>Size</th></tr></thead>
-                <tbody>{variants.map((v, i) => <tr key={skus[i]}><td style={{ fontFamily: 'monospace' }}>{skus[i]}</td><td>{v[0]}</td><td>{v[1]}</td></tr>)}</tbody></table></div>
-            ) : null}
-          </>
-        ) : null}
-
-        <div className="ad-section-title" style={{ marginTop: 22 }}>Pricing hints <span className="ad-muted" style={{ fontWeight: 400 }}>(optional, shown to the client)</span></div>
+        <div className="ad-section-title" style={{ marginTop: 22 }}>Price</div>
         <div className="ad-form" style={{ maxWidth: 520 }}>
-          <div className="ad-field"><label>Your cost per piece</label><input className="ad-input" inputMode="decimal" value={cost} onChange={(e) => setCost(e.target.value)} placeholder="12.50" /></div>
+          <div className="ad-field"><label>Client pays you, per piece</label><input className="ad-input" inputMode="decimal" value={cost} onChange={(e) => setCost(e.target.value)} placeholder="12.50" /></div>
           <div className="ad-field"><label>Suggested retail price</label><input className="ad-input" inputMode="decimal" value={suggested} onChange={(e) => setSuggested(e.target.value)} placeholder="24.99" /></div>
         </div>
+
+        {rows.length > 0 ? (
+          <>
+            <div className="ad-section-title" style={{ marginTop: 22 }}>SKUs <span className="ad-muted" style={{ fontWeight: 400 }}>— edit any ending. The POD number at the start is added on save and is how orders reach you.</span></div>
+            <div className="ad-field" style={{ maxWidth: 320, marginBottom: 10 }}><label>Your item code (optional, starts every SKU ending)</label><input className="ad-input" value={itemCode} onChange={(e) => setItemCode(e.target.value)} placeholder="GMD-TEE" /></div>
+            <div className="ad-tablewrap" style={{ maxHeight: 260, overflowY: 'auto' }}><table className="ad-table"><thead><tr><th>Color</th><th>Size</th><th>SKU</th></tr></thead>
+              <tbody>{rows.map((r, i) => (
+                <tr key={r.key}><td>{r.color}</td><td>{r.size}</td>
+                  <td><div style={{ display: 'flex', gap: 6, alignItems: 'center' }}><span style={{ fontFamily: 'monospace', whiteSpace: 'nowrap' }}>POD-######-</span>
+                    <input className="ad-input" aria-label={`SKU ending for ${r.color} ${r.size}`} style={{ fontFamily: 'monospace', minWidth: 160, flex: 1 }} value={skuEnds[r.key] ?? ''} placeholder={endFor({ ...r, key: '' }, i)} onChange={(e) => setSkuEnds((m) => ({ ...m, [r.key]: e.target.value.toUpperCase() }))} /></div></td></tr>
+              ))}</tbody></table></div>
+          </>
+        ) : null}
 
         <div className="ad-actions" style={{ marginTop: 26 }}>
           <button className="ad-btn ad-btn--primary" disabled={saving || uploading}>{saving ? 'Saving…' : uploading ? 'Waiting for uploads…' : `Create product${variants.length ? ` (${variants.length} variants)` : ''}`}</button>

@@ -5,13 +5,21 @@ import { createClient } from '@/lib/supabase';
 import PortalShell from '@/components/PortalShell';
 import { downloadFile } from '@/lib/downloadFile';
 import DesignTools from '@/components/DesignTools';
+import DesignApproval from '@/components/DesignApproval';
+import { clientLabel } from '@/lib/designApproval';
 
-const COLORS = { Submitted: '#ffc800', Approved: '#a3e635', Denied: '#f87171', 'In Setup': '#60a5fa', Live: '#34d399' };
+const COLORS = { 'Client Review': '#ffc800', 'Changes Requested': '#fb923c', Submitted: '#ffc800', Approved: '#a3e635', Denied: '#f87171', 'In Setup': '#60a5fa', Live: '#34d399' };
 const STEPS = [
   { key: 'Submitted', title: 'Submitted', note: 'Your design and print files are saved to your POD profile.' },
   { key: 'Approved', title: 'Approved', note: 'S&A reviewed your design and approved it.' },
   { key: 'In Setup', title: 'In setup', note: 'S&A is setting this item up with your profile and your online stores.' },
   { key: 'Live', title: 'Live', note: 'The item is ready to sell from your connected stores.' },
+];
+// A design S&A made for the client: the client is the one who approves it
+const CLIENT_STEPS = [
+  { key: 'Client Review', title: 'Your approval', note: 'S&A made this design for you to check and approve.' },
+  { key: 'Approved', title: 'Approved', note: 'You approved this design. You can add it to your store.' },
+  ...STEPS.slice(2),
 ];
 
 export default function DesignDetailPage() {
@@ -58,7 +66,8 @@ export default function DesignDetailPage() {
 
   const p = design?.product || {};
   const status = p.status || 'Submitted';
-  const stepIdx = Math.max(0, STEPS.findIndex((s) => s.key === status));
+  const steps = p.needsClientApproval ? CLIENT_STEPS : STEPS;
+  const stepIdx = Math.max(0, steps.findIndex((s) => s.key === status));
   const [viewer, setViewer] = useState(null);
   const [bg, setBg] = useState('checker');
   const [zoom, setZoom] = useState(1);
@@ -91,7 +100,7 @@ export default function DesignDetailPage() {
               <h1>{design.name}</h1>
               <p>{p.productTitle}{p.variantTitle ? ` · ${p.variantTitle}` : ''}</p>
             </div>
-            <span className="sp-chip live sp-in" style={{ '--c': COLORS[status] || '#9ca3af', '--i': 1 }}><i />{status}</span>
+            <span className="sp-chip live sp-in" style={{ '--c': COLORS[status] || '#9ca3af', '--i': 1 }}><i />{clientLabel(status)}</span>
           </header>
 
           {status === 'Denied' && (
@@ -100,6 +109,14 @@ export default function DesignDetailPage() {
               <div style={{ marginTop: 10 }}><a href="/studio" className="sp-link">Create a revised design</a></div>
             </div>
           )}
+
+          {status === 'Changes Requested' && (
+            <div className="sp-msg" style={{ marginBottom: 14 }}>
+              <b>You asked for changes.</b> {p.clientNote} S&amp;A will follow up with you.
+            </div>
+          )}
+
+          <DesignApproval design={design} onChanged={(product) => setDesign((x) => ({ ...x, product }))} />
 
           <div className="sp-detail">
             <div className="sp-card sp-in" style={{ '--i': 2 }}>
@@ -119,7 +136,7 @@ export default function DesignDetailPage() {
               <div className="sp-card sp-in" style={{ '--i': 3 }}>
                 <div className="sp-panel-head"><h2>Progress</h2></div>
                 <div className="sp-timeline">
-                  {STEPS.map((s, k) => (
+                  {steps.map((s, k) => (
                     <div key={s.key} className={`sp-tl${k <= stepIdx ? ' on' : ''}`}><i /><div>{s.title}<small>{s.note}</small></div></div>
                   ))}
                 </div>

@@ -2,7 +2,7 @@ import { isPortalKey } from '@/lib/podLink';
 import { serviceDb } from '@/lib/apiAuth';
 import { loadVariantInfo, variantKey, colorOptionIndex } from '@/lib/designVariants';
 import { isCustom, customColorPictures } from '@/lib/customDesign';
-import { buildVariantSkus } from '@/lib/designSku';
+import { skusForDesign } from '@/lib/designSku';
 import { colorHexes, mockupViews } from '@/lib/designMockups';
 import { mockupUrl } from '@/lib/podMockupUrl';
 
@@ -35,7 +35,7 @@ export async function POST(request) {
     if (seen.has(k)) return Response.json({ error: 'A color and size was chosen twice.' }, { status: 400 });
     seen.add(k);
   }
-  const skus = buildVariantSkus(number, info.optionNames, selected);
+  const skus = skusForDesign(number, info.optionNames, selected, design.product?.custom);
   const variants = selected.map((values, i) => ({ values, sku: skus[i] }));
 
   // Color pictures: one link per chosen color per view

@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { createClient } from '@/lib/supabase';
+import StudioPrice from '@/components/StudioPrice';
 
 // The same design studio as the S&A storefront (built in the sa-product-designer app).
 // Its bundle lives in /public/designer; the /apps/designer/* calls it makes are passed
@@ -176,6 +177,8 @@ export default function StudioPage() {
 
       {productId && !bootstrap && !error && <div style={{ padding: 40, color: '#888' }}>Loading the studio…</div>}
 
+      {bootstrap && <StudioPrice productId={bootstrap.productId} title={bootstrap.productTitle} price={bootstrap.podPrice} />}
+
       {bootstrap && (
         <div ref={mountRef} style={{ background: '#fff', color: '#17171a' }}>
           <div data-sa-designer-root data-product-id={bootstrap.productId}>
@@ -194,7 +197,7 @@ export default function StudioPage() {
                 <h2 style={{ margin: '0 0 8px', color: '#fff', fontSize: 20 }}>Design #{result.designNumber} saved</h2>
                 <p style={{ margin: '0 0 20px', color: '#aaa', fontSize: 14, lineHeight: 1.5 }}>
                   {result.forClient
-                    ? `Saved to ${result.forClient}'s account, approved${result.sku ? ` (SKU ${result.sku})` : ''}. They can publish it to their store from Designs.${result.emailed ? ' They were emailed.' : ' No email was sent.'}`
+                    ? `Sent to ${result.forClient} for approval${result.sku ? ` (SKU ${result.sku})` : ''}. They can publish it to their store once they approve it.${result.emailed ? ' They were emailed.' : ' No email was sent.'}`
                     : result.approved
                       ? `Saved and approved${result.sku ? ` (SKU ${result.sku})` : ''}. You can publish it to your store from Designs.`
                       : 'Your design and print files are saved to your POD profile. S&A will set it up with your stores.'}

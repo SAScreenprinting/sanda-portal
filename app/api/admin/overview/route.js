@@ -49,7 +49,7 @@ export async function GET() {
       newRequests: requests.count || 0,
       openInquiries: inquiries.count || 0,
       artworkPending: artwork.count || 0,
-      designsToReview: (designs.data || []).filter((d) => (d.product?.status || 'Submitted') === 'Submitted').length,
+      designsToReview: (designs.data || []).filter((d) => ['Submitted', 'Changes Requested'].includes(d.product?.status || 'Submitted')).length,
       sampleRequests: samples.count || 0,
     },
   });

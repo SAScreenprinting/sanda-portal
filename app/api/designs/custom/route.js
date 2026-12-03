@@ -1,6 +1,7 @@
 import { getAuth, unauthorized, forbidden, serviceDb } from '@/lib/apiAuth';
-import { sanitizeCustom } from '@/lib/customDesign';
-import { buildVariantSkus } from '@/lib/designSku';
+import { sanitizeCustom, picturesOf } from '@/lib/customDesign';
+import { CLIENT_REVIEW } from '@/lib/designApproval';
+import { skusForDesign, VIEWS } from '@/lib/designSku';
 import { newDesignNumber } from '@/lib/designNumber';
 import { sendDesignReviewEmail } from '@/lib/designEmail';
 
@@ -23,9 +24,11 @@ export async function POST(request) {
   const custom = checked.custom;
 
   const okUrl = (u) => (u && String(u).startsWith(base) ? String(u) : null);
-  const front = okUrl(d.artwork?.front);
-  const back = okUrl(d.artwork?.back);
-  if (!front) return Response.json({ error: 'Upload the artwork (the print file).' }, { status: 400 });
+  const prints = Object.fromEntries(VIEWS.map((v) => [v, okUrl(d.artwork?.[v])]).filter(([, url]) => url));
+  // The product's own pictures come first for previews; a print file stands in for a side that has none
+  const photos = picturesOf(custom.colors.find((c) => Object.keys(picturesOf(c)).length > 0));
+  const picture = Object.values(photos)[0] || Object.values(prints)[0] || null;
+  if (!picture) return Response.json({ error: 'Add at least one product picture (a color picture or the print file).' }, { status: 400 });
 
   const db = serviceDb();
   let ownerId = auth.user.id;
@@ -37,13 +40,17 @@ export async function POST(request) {
     owner = target;
   }
 
+  const needsClient = ownerId !== auth.user.id;
   const number = await newDesignNumber(db);
   if (!number) return Response.json({ error: 'Could not create a design number. Please try again.' }, { status: 500 });
 
-  const skus = buildVariantSkus(number, ['Color', 'Size'], custom.variants);
+  const skus = skusForDesign(number, ['Color', 'Size'], custom.variants, custom);
+  const repeated = skus.find((s, i) => skus.indexOf(s) !== i);
+  if (repeated) return Response.json({ error: `Two variants would have the SKU ${repeated.replace(`POD-${number}-`, '')}. Give each one a different ending.` }, { status: 400 });
   const product = {
     designNumber: number,
-    status: 'Approved',
+    status: needsClient ? CLIENT_REVIEW : 'Approved',
+    ...(needsClient ? { needsClientApproval: true } : {}),
     productId: null,
     productTitle: title,
     productHandle: null,
@@ -57,23 +64,20 @@ export async function POST(request) {
     reviewedAt: new Date().toISOString(),
     createdBy: 'S&A',
   };
-  const previews = { Front: front, ...(back ? { Back: back } : {}) };
-  const printFiles = [
-    { viewName: 'Front', printAreaLabel: 'Print file', url: front },
-    ...(back ? [{ viewName: 'Back', printAreaLabel: 'Print file', url: back }] : []),
-  ];
+  const previews = Object.fromEntries(VIEWS.map((v) => [v, photos[v] || prints[v]]).filter(([, url]) => url));
+  const printFiles = Object.entries(prints).map(([view, url]) => ({ viewName: view, printAreaLabel: 'Print file', url }));
 
   const { data: row, error } = await db.from('saved_designs').insert({
     client_id: ownerId,
     name: `Design #${number}`,
-    thumbnail: front,
+    thumbnail: picture,
     product,
     decorations: { previews, printFiles, spec: null, custom: true },
   }).select('id').single();
   if (error) return Response.json({ error: error.message }, { status: 500 });
 
   // Keep the print files in the client's Artwork Library too
-  await db.from('artwork').insert(printFiles.map((f) => ({
+  if (printFiles.length) await db.from('artwork').insert(printFiles.map((f) => ({
     client_id: ownerId,
     name: `Design #${number} - ${f.viewName} ${f.printAreaLabel}`.slice(0, 120),
     file_url: f.url,
@@ -88,7 +92,7 @@ export async function POST(request) {
   }
 
   return Response.json({
-    ok: true, id: row.id, designNumber: number, sku: product.sku,
+    ok: true, id: row.id, designNumber: number, sku: product.sku, needsClientApproval: needsClient,
     forClient: owner ? (owner.business_name || owner.email) : null, emailed,
     variants: custom.variants.map((v, i) => ({ color: v[0], size: v[1], sku: skus[i] })),
   });

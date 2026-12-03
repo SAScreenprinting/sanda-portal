@@ -27,7 +27,7 @@ export async function GET(request) {
 
   // Color pictures: a custom product uses the photos that were uploaded for each color, a catalog product is built from its shirt picture.
   let viewNames;
-  if (custom) viewNames = customColorPictures(design).length > 0 ? ['Front'] : [];
+  if (custom) viewNames = [...new Set(customColorPictures(design).map((p) => p.view))];
   else viewNames = hasColor ? (await mockupViews(design, clientId)).map((v) => v.name) : [];
 
   let pricing = null;

@@ -5,10 +5,15 @@ export const dynamic = 'force-dynamic';
 const UPSTREAM = process.env.DESIGNER_API_URL || 'https://sa-product-designer.fly.dev';
 
 // Admin: every product a client can design on, with the costs you have entered for it
-export async function GET() {
+export async function GET(request) {
   const auth = await getAuth();
   if (!auth.user) return unauthorized();
   if (!auth.isAdmin) return forbidden();
+  const only = new URL(request.url).searchParams.get('productId');
+  if (only) {
+    const { data: row } = await serviceDb().from('pod_pricing').select('base_cost, print_cost, shipping_cost, suggested_price').eq('shopify_product_id', only).maybeSingle();
+    return Response.json({ row: row || null });
+  }
   let products = [];
   try {
     const res = await fetch(`${UPSTREAM}/portal/products`, { headers: { 'x-portal-key': process.env.PORTAL_API_KEY || '' }, cache: 'no-store' });

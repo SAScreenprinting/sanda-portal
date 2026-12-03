@@ -2,9 +2,9 @@ import { getAuth, unauthorized, serviceDb } from '@/lib/apiAuth';
 import { decryptToken } from '@/lib/tokenCrypto';
 import { publishProduct, publishProductVariants, stageImages } from '@/lib/shopifyStore';
 import { loadVariantInfo, variantKey, colorOptionIndex } from '@/lib/designVariants';
-import { isCustom } from '@/lib/customDesign';
+import { isCustom, customColorPictures } from '@/lib/customDesign';
 import { buildColorMockups } from '@/lib/designMockups';
-import { buildVariantSkus } from '@/lib/designSku';
+import { skusForDesign } from '@/lib/designSku';
 
 // Building and uploading a mockup for every color can take a while
 export const maxDuration = 60;
@@ -39,7 +39,7 @@ export async function POST(request, { params }) {
     }
     const number = design.product?.designNumber;
     if (!number) return Response.json({ error: 'This design has no number yet.' }, { status: 400 });
-    const skus = buildVariantSkus(number, info.optionNames, chosen.map((c) => c.values));
+    const skus = skusForDesign(number, info.optionNames, chosen.map((c) => c.values), design.product?.custom);
     const token = decryptToken(conn.token_encrypted);
     const cleanTitle = String(title).trim();
 
@@ -49,7 +49,15 @@ export async function POST(request, { params }) {
     let mockupCount = 0;
     let mockupNote = null;
     const colorIdx = colorOptionIndex(info.optionNames);
-    if (wantMockups !== false && colorIdx >= 0 && !isCustom(design)) {
+    if (wantMockups !== false && colorIdx >= 0 && isCustom(design)) {
+      // Hand-built product: attach the pictures uploaded for each chosen color, front first
+      const pictures = customColorPictures(design, [...new Set(chosen.map((c) => c.values[colorIdx]))]);
+      if (pictures.length) {
+        mediaFiles = pictures.map((it) => ({ source: it.url, alt: `${cleanTitle} - ${it.color} (${it.view})` }));
+        pictures.forEach((it, i) => { if (!fileByColor[it.color]) fileByColor[it.color] = mediaFiles[i]; });
+        mockupCount = mediaFiles.length;
+      }
+    } else if (wantMockups !== false && colorIdx >= 0) {
       try {
         const colors = [...new Set(chosen.map((c) => c.values[colorIdx]))];
         const built = await buildColorMockups({ design, info, colors, userId: auth.user.id });

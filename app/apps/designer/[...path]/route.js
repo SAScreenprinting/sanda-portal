@@ -1,4 +1,6 @@
 import { createClient } from '@/lib/supabase-server';
+import { serviceDb } from '@/lib/apiAuth';
+import { applyPodPricing, withoutStoreFees } from '@/lib/podPricing';
 
 // The design studio talks to /apps/designer/* (the same paths the Shopify storefront uses).
 // Here those calls are passed through to the designer server, but only for signed-in portal
@@ -30,6 +32,15 @@ async function forward(request, { params }) {
   const res = await fetch(target, init);
   const out = new Headers();
   ['content-type', 'cache-control'].forEach((h) => { const v = res.headers.get(h); if (v) out.set(h, v); });
+  if (request.method === 'GET' && res.ok) {
+    // Online store prices and fees are swapped for POD pricing before the studio sees them
+    if (path.join('/') === 'settings') return Response.json(withoutStoreFees(await res.json()), { headers: { 'cache-control': 'no-store' } });
+    if (path.length === 4 && path[0] === 'portal' && path[1] === 'products' && path[3] === 'bootstrap') {
+      const data = await res.json();
+      const { data: row } = await serviceDb().from('pod_pricing').select('base_cost, print_cost, shipping_cost').eq('shopify_product_id', String(path[2])).maybeSingle();
+      return Response.json(applyPodPricing(data, row), { headers: { 'cache-control': 'no-store' } });
+    }
+  }
   return new Response(res.status === 204 ? null : await res.arrayBuffer(), { status: res.status, headers: out });
 }
 

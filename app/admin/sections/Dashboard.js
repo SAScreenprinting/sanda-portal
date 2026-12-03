@@ -20,7 +20,7 @@ export default function Dashboard({ go }) {
 
   const queue = [
     { n: ord.awaitingArtwork, title: 'Orders waiting on artwork', sub: 'Clients need to upload files before printing starts', to: 'orders' },
-    { n: a.designsToReview, title: 'Designs to review', sub: 'New designs from the Design Studio', to: 'designs' },
+    { n: a.designsToReview, title: 'Designs to review', sub: 'New designs and client change requests', to: 'designs' },
     { n: a.newRequests, title: 'New product requests', sub: 'Clients asking for a garment you do not list yet', to: 'requests' },
     { n: a.openInquiries, title: 'Open messages', sub: 'Conversations that are not resolved', to: 'messages' },
     { n: podNew, title: 'New S&A POD orders', sub: 'Store orders ready for production', to: 'poddesk' },

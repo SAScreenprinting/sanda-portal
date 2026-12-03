@@ -10,6 +10,8 @@ import AdminOrders from './sections/Orders';
 import AdminBilling from './sections/Billing';
 import AdminSettings from './sections/Settings';
 import NewDesign from './sections/NewDesign';
+import CustomDesign from './sections/CustomDesign';
+import { adminLabel, awaitingClient } from '@/lib/designApproval';
 
 const ADMIN_PASSWORD = process.env.NEXT_PUBLIC_ADMIN_PASSWORD || 'sanda2024admin';
 
@@ -113,6 +115,7 @@ export default function AdminPage() {
   const pickViewer = (f) => { setViewerFile(f); setViewerZoom(1); };
   const [designsLoading, setDesignsLoading] = useState(false);
   const [artwork, setArtwork]     = useState([]);
+  const [productFrom, setProductFrom] = useState(null); // { client, title, print, clients }: the Add product form, opened from Artwork
   const [artworkLoading, setArtworkLoading] = useState(false);
   const [artworkClientFilter, setArtworkClientFilter] = useState('all');
   const [artworkStatusFilter, setArtworkStatusFilter] = useState('pending');
@@ -173,7 +176,10 @@ export default function AdminPage() {
 
   async function setDesignStatus(id, status, note) {
     setDesigns(list => list.map(d => d.id === id ? { ...d, product: { ...(d.product || {}), status, reviewNote: status === 'Denied' ? (note || '') : '' } } : d));
-    await fetch(`/api/designs/${id}`, { method:'PATCH', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ status, note }) }).then(r => r.json()).catch(() => ({})).then(out => { if (out.sku) setDesigns(list => list.map(d => d.id === id ? { ...d, product: { ...(d.product||{}), sku: out.sku } } : d)); });
+    const res = await fetch(`/api/designs/${id}`, { method:'PATCH', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ status, note }) }).catch(() => null);
+    const out = res ? await res.json().catch(() => ({})) : {};
+    if (!res?.ok) window.alert(out.error || 'Could not update this design.');
+    loadDesigns();
   }
 
   useEffect(() => { loadDesigns(); }, []);
@@ -239,6 +245,11 @@ export default function AdminPage() {
   }
 
   // Artwork
+  async function openProduct(a) {
+    const clients = await fetch('/api/profiles/list', { cache: 'no-store' }).then(r => r.json()).then(d => d.profiles || []).catch(() => []);
+    const usable = a && /\.(png|jpe?g|webp)(\?|$)/i.test(a.file_url || '');
+    setProductFrom({ clients, client: a?.client_id || artworkAdminUpClient || '', title: a?.label || '', print: usable ? { url: a.file_url, name: a.name || 'Artwork' } : null });
+  }
   async function approveArt(id) {
     await fetch('/api/artwork/update', { method:'PATCH', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ id, status:'approved' }) });
     setArtwork(a => a.map(x => x.id===id ? {...x, status:'approved'} : x));
@@ -451,9 +462,9 @@ export default function AdminPage() {
         {/* ARTWORK */}
         {section==='designs' && (
           <div style={s.sec}><h1 style={s.h1}>Designs</h1><p style={{...s.sub,color:'#e4e4e7'}}>Review what POD clients create in the Design Studio. Open a design to look at the artwork, then approve it or send it back with a reason.</p><NewDesign /><div style={{display:'flex',gap:8,marginBottom:18,flexWrap:'wrap'}}>
-              {['All','Submitted','Approved','In Setup','Live','Denied'].map(f=>(
+              {['All','Submitted','Client Review','Changes Requested','Approved','In Setup','Live','Denied'].map(f=>(
                 <button key={f} onClick={()=>setDesignFilter(f)} style={{padding:'7px 14px',border:'1px solid '+(designFilter===f?'#ffc800':'#34343a'),background:designFilter===f?'#ffc800':'#121214',color:designFilter===f?'#fff':'#f4f4f5',borderRadius:10,fontSize:13,fontWeight:600,cursor:'pointer'}}>
-                  {f}{f!=='All' ? ` (${designs.filter(d=>(d.product?.status||'Submitted')===f).length})` : ''}
+                  {adminLabel(f)}{f!=='All' ? ` (${designs.filter(d=>(d.product?.status||'Submitted')===f).length})` : ''}
                 </button>
               ))}
             </div>
@@ -462,17 +473,17 @@ export default function AdminPage() {
             <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fill,minmax(280px,1fr))',gap:14}}>
               {designs.filter(d=>designFilter==='All'||(d.product?.status||'Submitted')===designFilter).map(d=>{
                 const st = d.product?.status || 'Submitted';
-                const stc = ({Submitted:['rgba(255,200,0,0.14)','#ffc800'],Approved:['rgba(52,211,153,0.14)','#34d399'],Denied:['rgba(248,113,113,0.14)','#fca5a5'],'In Setup':['rgba(96,165,250,0.14)','#93c5fd'],Live:['rgba(52,211,153,0.14)','#34d399']})[st] || ['#141417','#f4f4f5'];
+                const stc = ({'Client Review':['rgba(167,139,250,0.16)','#c4b5fd'],'Changes Requested':['rgba(251,146,60,0.16)','#fdba74'],Submitted:['rgba(255,200,0,0.14)','#ffc800'],Approved:['rgba(52,211,153,0.14)','#34d399'],Denied:['rgba(248,113,113,0.14)','#fca5a5'],'In Setup':['rgba(96,165,250,0.14)','#93c5fd'],Live:['rgba(52,211,153,0.14)','#34d399']})[st] || ['#141417','#f4f4f5'];
                 const who = d.client?.business_name || d.client?.contact_name || 'Client';
                 const first = Object.values(d.decorations?.previews || {})[0] || d.thumbnail;
                 return (
                   <div key={d.id} onClick={()=>{setReviewing(d);setDenyNote('');setDenying(false);setViewerBg('checker');setViewerFile(null);setViewerZoom(1);}} style={{...s.card,padding:0,overflow:'hidden',cursor:'pointer',...(st==='Submitted'?{borderLeft:'4px solid #f59e0b'}:{})}}>
                     <div style={{background:'#fff',borderBottom:'1px solid #e5e7eb',height:190,display:'grid',placeItems:'center'}}>
                       {first && <img src={first} alt="" style={{maxWidth:'100%',maxHeight:190,objectFit:'contain'}}/>}
-                    </div><div style={{padding:16}}><div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,marginBottom:6}}><strong style={{fontSize:16,color:'#f4f4f5'}}>{d.name}</strong><span style={{fontSize:12,fontWeight:700,padding:'3px 10px',borderRadius:10,background:stc[0],color:stc[1]}}>{st}</span></div><div style={{fontSize:14,color:'#f4f4f5',fontWeight:600}}>{who}</div><div style={{fontSize:13,color:'#e4e4e7',margin:'3px 0 6px'}}>{d.product?.productTitle}{d.product?.variantTitle?` · ${d.product.variantTitle}`:''}</div>{d.product?.sku && <div style={{fontSize:12,color:'#ffc800',fontWeight:700,letterSpacing:0.5,margin:'0 0 10px'}}>SKU {d.product.sku}</div>}
+                    </div><div style={{padding:16}}><div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,marginBottom:6}}><strong style={{fontSize:16,color:'#f4f4f5'}}>{d.name}</strong><span style={{fontSize:12,fontWeight:700,padding:'3px 10px',borderRadius:10,background:stc[0],color:stc[1]}}>{adminLabel(st)}</span></div><div style={{fontSize:14,color:'#f4f4f5',fontWeight:600}}>{who}</div><div style={{fontSize:13,color:'#e4e4e7',margin:'3px 0 6px'}}>{d.product?.productTitle}{d.product?.variantTitle?` · ${d.product.variantTitle}`:''}</div>{d.product?.sku && <div style={{fontSize:12,color:'#ffc800',fontWeight:700,letterSpacing:0.5,margin:'0 0 10px'}}>SKU {d.product.sku}</div>}
                       {st==='Submitted' ? (
                         <div style={{display:'flex',gap:8}} onClick={e=>e.stopPropagation()}><button onClick={()=>setDesignStatus(d.id,'Approved')} style={{flex:1,padding:'9px',background:'#16a34a',color:'#fff',border:'none',borderRadius:10,fontWeight:700,fontSize:13,cursor:'pointer'}}>Approve</button><button onClick={()=>{setReviewing(d);setDenyNote('');setDenying(true);setViewerFile(null);}} style={{flex:1,padding:'9px',background:'#121214',color:'#fca5a5',border:'1px solid rgba(248,113,113,0.4)',borderRadius:10,fontWeight:700,fontSize:13,cursor:'pointer'}}>Deny</button></div>
-                      ) : <div style={{fontSize:13,color:'#93c5fd',fontWeight:600}}>Open to review</div>}
+                      ) : <div style={{fontSize:13,color:'#93c5fd',fontWeight:600}}>{st==='Client Review'?'Waiting for the client to approve':'Open to review'}</div>}
                     </div></div>
                 );
               })}
@@ -508,7 +519,7 @@ export default function AdminPage() {
                       </div></div><div style={{padding:22,display:'flex',flexDirection:'column',gap:14}}><div style={{display:'flex',justifyContent:'space-between',alignItems:'flex-start'}}><div><div style={{fontSize:20,fontWeight:800,color:'#f4f4f5'}}>{d.name}</div><div style={{fontSize:14,color:'#e4e4e7',marginTop:2}}>{d.client?.business_name || d.client?.contact_name || 'Client'}{d.client?.email?` · ${d.client.email}`:''}</div></div><button onClick={()=>setReviewing(null)} style={{background:'none',border:'none',fontSize:22,cursor:'pointer',color:'#e4e4e7'}}>×</button></div><div style={{fontSize:14,color:'#f4f4f5',lineHeight:1.6}}><div><strong>Product:</strong> {d.product?.productTitle}</div>
                         {d.product?.variantTitle && <div><strong>Variant:</strong> {d.product.variantTitle}</div>}
                         {d.product?.custom && <div><strong>Blank:</strong> {d.product.custom.blank} · {d.product.custom.variants?.length || 0} variants ({d.product.custom.colors?.length || 0} colors)</div>}
-                        <div><strong>Submitted:</strong> {new Date(d.created_at).toLocaleString('en-US',{month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit'})}</div><div><strong>Status:</strong> {st}</div>{d.product?.sku && (<div style={{marginTop:10}}><label style={{fontSize:12,fontWeight:700,color:'#b3b3bc',letterSpacing:1,textTransform:'uppercase',display:'block',marginBottom:5}}>SKU</label><div style={{display:'flex',gap:6}}><input value={skuDraft[d.id] ?? d.product.sku} onChange={e=>setSkuDraft(x=>({...x,[d.id]:e.target.value}))} style={{flex:1,minWidth:0,padding:'9px 10px',border:'1px solid #34343a',background:'#070708',color:'#ffc800',fontWeight:700,fontSize:14,borderRadius:10,letterSpacing:0.5}}/><button onClick={()=>saveSku(d.id)} disabled={skuDraft[d.id]===undefined || skuDraft[d.id]===d.product.sku} style={{padding:'9px 14px',background:'#ffc800',color:'#000',border:'none',fontWeight:800,fontSize:13,cursor:'pointer',opacity:(skuDraft[d.id]===undefined||skuDraft[d.id]===d.product.sku)?0.4:1}}>Save</button><button onClick={()=>navigator.clipboard?.writeText(d.product.sku)} style={{padding:'9px 12px',background:'transparent',color:'#f4f4f5',border:'1px solid #34343a',fontWeight:700,fontSize:13,cursor:'pointer'}}>Copy</button></div></div>)}
+                        <div><strong>Submitted:</strong> {new Date(d.created_at).toLocaleString('en-US',{month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit'})}</div><div><strong>Status:</strong> {adminLabel(st)}</div>{d.product?.clientApprovedAt && <div><strong>Client approved:</strong> {new Date(d.product.clientApprovedAt).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}</div>}{st==='Changes Requested' && d.product?.clientNote && <div style={{marginTop:6,padding:'8px 10px',background:'rgba(251,146,60,0.12)',border:'1px solid rgba(251,146,60,0.4)',borderRadius:10,color:'#fdba74'}}><strong>Client asked for:</strong> {d.product.clientNote}</div>}{d.product?.sku && (<div style={{marginTop:10}}><label style={{fontSize:12,fontWeight:700,color:'#b3b3bc',letterSpacing:1,textTransform:'uppercase',display:'block',marginBottom:5}}>SKU</label><div style={{display:'flex',gap:6}}><input value={skuDraft[d.id] ?? d.product.sku} onChange={e=>setSkuDraft(x=>({...x,[d.id]:e.target.value}))} style={{flex:1,minWidth:0,padding:'9px 10px',border:'1px solid #34343a',background:'#070708',color:'#ffc800',fontWeight:700,fontSize:14,borderRadius:10,letterSpacing:0.5}}/><button onClick={()=>saveSku(d.id)} disabled={skuDraft[d.id]===undefined || skuDraft[d.id]===d.product.sku} style={{padding:'9px 14px',background:'#ffc800',color:'#000',border:'none',fontWeight:800,fontSize:13,cursor:'pointer',opacity:(skuDraft[d.id]===undefined||skuDraft[d.id]===d.product.sku)?0.4:1}}>Save</button><button onClick={()=>navigator.clipboard?.writeText(d.product.sku)} style={{padding:'9px 12px',background:'transparent',color:'#f4f4f5',border:'1px solid #34343a',fontWeight:700,fontSize:13,cursor:'pointer'}}>Copy</button></div></div>)}
                         {d.product?.reviewNote && <div style={{marginTop:6,padding:'8px 10px',background:'rgba(248,113,113,0.12)',border:'1px solid rgba(248,113,113,0.35)',borderRadius:10,color:'#fca5a5'}}><strong>Reason sent to client:</strong> {d.product.reviewNote}</div>}
                       </div>
 
@@ -516,7 +527,8 @@ export default function AdminPage() {
                         <div><label style={{fontSize:13,fontWeight:700,color:'#f4f4f5',display:'block',marginBottom:6}}>Why is it being denied? The client sees this.</label><textarea value={denyNote} onChange={e=>setDenyNote(e.target.value)} rows={4} placeholder="Low resolution logo, please upload a vector file" style={{width:'100%',padding:10,border:'1px solid #34343a',borderRadius:10,fontSize:14,color:'#f4f4f5',boxSizing:'border-box'}}/><div style={{display:'flex',gap:8,marginTop:10}}><button disabled={!denyNote.trim()} onClick={async()=>{await setDesignStatus(d.id,'Denied',denyNote.trim());setDenying(false);setReviewing(null);}} style={{flex:1,padding:'11px',background:denyNote.trim()?'#dc2626':'#fca5a5',color:'#fff',border:'none',borderRadius:10,fontWeight:700,cursor:denyNote.trim()?'pointer':'default'}}>Send denial</button><button onClick={()=>setDenying(false)} style={{padding:'11px 16px',background:'#121214',border:'1px solid #34343a',color:'#f4f4f5',borderRadius:10,fontWeight:600,cursor:'pointer'}}>Cancel</button></div></div>
                       ) : (
                         <div style={{display:'flex',flexDirection:'column',gap:8}}>
-                          {(st==='Submitted'||st==='Denied') && <button onClick={async()=>{await setDesignStatus(d.id,'Approved');setReviewing(null);}} style={{padding:'12px',background:'#16a34a',color:'#fff',border:'none',borderRadius:10,fontWeight:800,fontSize:15,cursor:'pointer'}}>Approve</button>}
+                          {d.product?.createdBy==='S&A' && !d.client?.is_admin && ['Approved','Denied','Changes Requested'].includes(st) && <button onClick={async()=>{await setDesignStatus(d.id,'Client Review');setReviewing(null);}} style={{padding:'12px',background:'#ffc800',color:'#000',border:'none',borderRadius:10,fontWeight:800,fontSize:15,cursor:'pointer'}}>Send to client for approval</button>}
+                          {(st==='Submitted'||st==='Denied') && !awaitingClient(d.product) && <button onClick={async()=>{await setDesignStatus(d.id,'Approved');setReviewing(null);}} style={{padding:'12px',background:'#16a34a',color:'#fff',border:'none',borderRadius:10,fontWeight:800,fontSize:15,cursor:'pointer'}}>Approve</button>}
                           {st!=='Denied' && <button onClick={()=>{setDenying(true);setDenyNote('');}} style={{padding:'12px',background:'#121214',color:'#fca5a5',border:'1px solid rgba(248,113,113,0.4)',borderRadius:10,fontWeight:800,fontSize:15,cursor:'pointer'}}>Deny with a reason</button>}
                           {(st==='Approved'||st==='In Setup'||st==='Live') && (
                             <div><label style={{fontSize:13,fontWeight:700,color:'#f4f4f5',display:'block',marginBottom:6}}>Setup stage</label><select value={st} onChange={e=>setDesignStatus(d.id,e.target.value)} style={{width:'100%',padding:'10px',border:'1px solid #34343a',borderRadius:10,fontSize:14,color:'#f4f4f5'}}>
@@ -693,7 +705,7 @@ export default function AdminPage() {
         })()}
 
         {section==='artwork' && (
-          <div style={s.sec}><h1 style={s.h1}>Design Vault</h1><p style={s.sub}>Manage client artwork — approve, reject, and upload on behalf of clients</p>
+          <div style={s.sec}><h1 style={s.h1}>Design Vault</h1><p style={s.sub}>Manage client artwork — approve, reject, and upload on behalf of clients</p><div style={{...s.card,display:'flex',gap:14,alignItems:'center',justifyContent:'space-between',flexWrap:'wrap',marginBottom:16,borderLeft:'3px solid #ffc800'}}><div style={{flex:'1 1 280px'}}><div style={{fontWeight:700,color:'#f4f4f5'}}>Make a product</div><div style={{fontSize:13,color:'#b3b3bc',marginTop:2}}>Front, back and side slots, colors, sizes, price and SKUs. The client approves it, then adds it to their store. The upload box below only stores a file.</div></div><button onClick={()=>openProduct(null)} style={{...s.saveBtn,background:'#ffc800',color:'#000'}}>Add product</button></div>{productFrom && <div className="ad" style={{padding:0}}><CustomDesign clients={productFrom.clients} initialClient={productFrom.client} initialTitle={productFrom.title} initialPrint={productFrom.print} onClose={(saved)=>{setProductFrom(null); if(saved===true) loadArtwork();}}/></div>}
 
             {/* Stats row */}
             <div style={{display:'grid',gridTemplateColumns:'repeat(3,1fr)',gap:12,marginBottom:20}}>
@@ -756,13 +768,14 @@ export default function AdminPage() {
                   const noteVal    = artworkNotes[a.id] ?? (a.admin_notes || '');
                   return (
                     <div key={a.id} style={{...s.card,borderLeft:`3px solid ${isPending?'#f59e0b':isApproved?'#10b981':'#ef4444'}`,marginBottom:12}}><div style={{display:'flex',justifyContent:'space-between',alignItems:'flex-start',flexWrap:'wrap',gap:12}}><div style={{flex:1,minWidth:0}}><div style={{display:'flex',alignItems:'center',gap:8,marginBottom:4,flexWrap:'wrap'}}><span style={{fontSize:14,fontWeight:700,color:'#f4f4f5'}}>
-                              {a.label || a.file_name}
+                              {a.label || a.name || a.file_name}
                             </span><Badge status={a.status==='approved'?'approved':a.status==='rejected'?'rejected':'pending'}/></div>
                           {a.label && <div style={{fontSize:11,color:'#a0a0a9',marginBottom:2,wordBreak:'break-all'}}>{a.file_name}</div>}
                           <div style={{fontSize:13,color:'#b3b3bc'}}><strong style={{color:'#e4e4e7'}}>{clientName}</strong> · {dateStr}
                             {a.file_size ? ` · ${(a.file_size/1024/1024).toFixed(1)} MB` : ''}
                           </div>
                           {a.file_url&&<a href={a.file_url} target='_blank' rel='noopener noreferrer' style={{fontSize:12,color:'#6366f1',fontWeight:500}}>View file →</a>}
+                          {a.file_url&&!/^Design #/.test(a.name||'')&&<button onClick={()=>openProduct(a)} style={{marginLeft:14,background:'none',border:'none',padding:0,color:'#ffc800',fontSize:12,fontWeight:700,cursor:'pointer'}}>Make product from this file</button>}
                         </div>
                         {isPending&&(
                           <div style={{display:'flex',gap:8,flexShrink:0}}><button onClick={()=>approveArt(a.id)} style={{...s.saveBtn,background:'#059669',padding:'7px 14px'}}> Approve</button><button onClick={()=>rejectArt(a.id)}  style={{...s.saveBtn,background:'#dc2626',padding:'7px 14px'}}> Reject</button></div>

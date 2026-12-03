@@ -1,5 +1,6 @@
 import { getAuth, unauthorized, forbidden } from '@/lib/apiAuth';
 import { createClient } from '@supabase/supabase-js';
+import { syncDesignWithArtwork } from '@/lib/artworkDesign';
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL,
@@ -26,7 +27,9 @@ export async function PATCH(req) {
 
     const { error } = await supabase.from('artwork').update(update).eq('id', id);
     if (error) return Response.json({ error: error.message }, { status: 500 });
-    return Response.json({ ok: true });
+    // A file that belongs to a design: rejecting or approving it moves the design with it
+    const design = status !== undefined ? await syncDesignWithArtwork(supabase, id, status) : null;
+    return Response.json({ ok: true, design });
   } catch (e) {
     return Response.json({ error: e.message }, { status: 500 });
   }

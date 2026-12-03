@@ -60,6 +60,7 @@ export default function DashboardPage() {
   const [profile, setProfile] = useState(null);
   const [orders, setOrders] = useState([]);
   const [designs, setDesigns] = useState([]);
+  const [toApprove, setToApprove] = useState([]); // designs S&A made that wait for this client
   const [stats, setStats] = useState({ active: 0, pendingArt: 0, totalOrders: 0, balanceDue: 0, balanceDueDate: '' });
   const [loading, setLoading] = useState(true);
   const [onboardingStep, setOnboardingStep] = useState(-1);
@@ -110,8 +111,12 @@ export default function DashboardPage() {
 
     setStats({ active, pendingArt, totalOrders: (allOrders || []).length, balanceDue, balanceDueDate });
     try {
-      const dres = await fetch('/api/designs/list?limit=4', { cache: 'no-store' });
-      if (dres.ok) setDesigns((await dres.json()).designs || []);
+      const dres = await fetch('/api/designs/list?limit=200', { cache: 'no-store' });
+      if (dres.ok) {
+        const all = (await dres.json()).designs || [];
+        setDesigns(all.slice(0, 4));
+        setToApprove(all.filter((d) => d.product?.status === 'Client Review'));
+      }
     } catch {}
     setLoading(false);
   }, [supabase, router]);
@@ -145,6 +150,7 @@ export default function DashboardPage() {
   const firstName = profile?.contact_name?.split(' ')[0];
   // What the client should do next, built only from their real orders and invoices.
   const nextSteps = [];
+  if (toApprove.length > 0) nextSteps.push({ title: toApprove.length === 1 ? `Approve ${toApprove[0].name}` : `Approve ${toApprove.length} designs`, sub: 'S&A made it for you. Check it, then approve or ask for changes.', href: toApprove.length === 1 ? `/designs/${toApprove[0].id}` : '/designs' });
   if (stats.pendingArt > 0) nextSteps.push({ title: `Upload artwork for ${stats.pendingArt} order${stats.pendingArt === 1 ? '' : 's'}`, sub: 'We cannot start printing until it is approved.', href: '/orders' });
   if (stats.balanceDue > 0) nextSteps.push({ title: `Pay your open invoice, $${stats.balanceDue.toFixed(2)}`, sub: stats.balanceDueDate ? `Due ${stats.balanceDueDate}` : 'See Billing for payment options.', href: '/billing' });
   if (stats.active > 0) nextSteps.push({ title: `${stats.active} order${stats.active === 1 ? ' is' : 's are'} in progress`, sub: 'Track every step in Orders.', href: '/orders' });

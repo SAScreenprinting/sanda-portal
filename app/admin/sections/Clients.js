@@ -1,6 +1,7 @@
 'use client';
 import { useMemo, useState } from 'react';
 import { PageHead, Empty, fmtDate, clientName, useApi } from './ui';
+import CustomDesign from './CustomDesign';
 
 const BLANK = { email: '', password: '', business_name: '', contact_name: '', phone: '' };
 
@@ -18,6 +19,7 @@ export default function Clients() {
   const [resetting, setResetting] = useState(null); // a client
   const [newPw, setNewPw] = useState('');
   const [busy, setBusy] = useState(false);
+  const [adding, setAdding] = useState(null); // client id a product is being added for
   const [msg, setMsg] = useState(null); // { tone, text }
 
   const clients = data?.profiles || [];
@@ -87,7 +89,7 @@ export default function Clients() {
                     <td className="ad-muted">{c.email}</td>
                     <td className="ad-muted">{c.phone || '—'}</td>
                     <td className="ad-muted">{fmtDate(c.created_at)}</td>
-                    <td className="ad-right"><a className="ad-btn ad-btn--sm" style={{ marginRight: 8, textDecoration: 'none' }} href={`/studio?client=${encodeURIComponent(c.id)}`}>Create design</a><button className="ad-btn ad-btn--sm" onClick={() => { setResetting(c); setNewPw(''); setMsg(null); }}>Reset password</button></td>
+                    <td className="ad-right"><button className="ad-btn ad-btn--sm" style={{ marginRight: 8 }} onClick={() => setAdding(c.id)}>Add product</button><a className="ad-btn ad-btn--sm" style={{ marginRight: 8, textDecoration: 'none' }} href={`/studio?client=${encodeURIComponent(c.id)}`}>Design Studio</a><button className="ad-btn ad-btn--sm" onClick={() => { setResetting(c); setNewPw(''); setMsg(null); }}>Reset password</button></td>
                   </tr>
                 ))}
               </tbody>
@@ -95,6 +97,8 @@ export default function Clients() {
           </div>
         )}
       </div>
+
+      {adding ? <CustomDesign clients={clients} initialClient={adding} onClose={() => setAdding(null)} /> : null}
 
       {creating ? (
         <div className="ad-overlay ad-overlay--center" onClick={() => !busy && setCreating(false)}>

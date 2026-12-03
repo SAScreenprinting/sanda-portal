@@ -29,8 +29,9 @@ export default function DesignApproval({ design, onChanged }) {
   const sizes = [...new Set((c?.variants || []).map((v) => v[1]))];
   return (
     <div className="sp-card sp-in" style={{ marginBottom: 14, borderColor: '#ffc800' }}>
-      <div className="sp-panel-head"><h2>This design needs your approval</h2></div>
+      <div className="sp-panel-head"><h2>{p.revision > 1 ? 'S&A updated this design' : 'This design needs your approval'}</h2></div>
       <div className="sp-pad">
+        {p.revisionNote ? <div className="sp-msg" style={{ marginBottom: 12 }}><b>What changed:</b> {p.revisionNote}</div> : null}
         <p style={{ margin: '0 0 14px', color: 'var(--muted)', fontSize: 14, lineHeight: 1.6 }}>S&amp;A made this for you. Check the pictures and details, then approve it or tell us what to change. It can&apos;t be added to your store until you approve it.</p>
         {c && (
           <>

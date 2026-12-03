@@ -98,6 +98,7 @@ export default function AdminPage() {
   }
   const [designFilter, setDesignFilter] = useState('Submitted');
   const [reviewing, setReviewing]   = useState(null);
+  const [editing, setEditing]       = useState(null); // a hand-built product being edited
   const [denying, setDenying]       = useState(false);
   const [denyNote, setDenyNote]     = useState('');
   const [viewerBg, setViewerBg]     = useState('checker');
@@ -468,6 +469,7 @@ export default function AdminPage() {
                 </button>
               ))}
             </div>
+            {editing && <div className="ad" style={{padding:0}}><CustomDesign design={editing} clients={[]} onClose={(saved)=>{setEditing(null); if(saved===true) loadDesigns();}}/></div>}
             {designsLoading && designs.length===0 && <div style={{color:'#e4e4e7',padding:20}}>Loading…</div>}
             {!designsLoading && designs.length===0 && <div style={{...s.card,textAlign:'center',color:'#e4e4e7'}}>No designs yet.</div>}
             <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fill,minmax(280px,1fr))',gap:14}}>
@@ -527,7 +529,8 @@ export default function AdminPage() {
                         <div><label style={{fontSize:13,fontWeight:700,color:'#f4f4f5',display:'block',marginBottom:6}}>Why is it being denied? The client sees this.</label><textarea value={denyNote} onChange={e=>setDenyNote(e.target.value)} rows={4} placeholder="Low resolution logo, please upload a vector file" style={{width:'100%',padding:10,border:'1px solid #34343a',borderRadius:10,fontSize:14,color:'#f4f4f5',boxSizing:'border-box'}}/><div style={{display:'flex',gap:8,marginTop:10}}><button disabled={!denyNote.trim()} onClick={async()=>{await setDesignStatus(d.id,'Denied',denyNote.trim());setDenying(false);setReviewing(null);}} style={{flex:1,padding:'11px',background:denyNote.trim()?'#dc2626':'#fca5a5',color:'#fff',border:'none',borderRadius:10,fontWeight:700,cursor:denyNote.trim()?'pointer':'default'}}>Send denial</button><button onClick={()=>setDenying(false)} style={{padding:'11px 16px',background:'#121214',border:'1px solid #34343a',color:'#f4f4f5',borderRadius:10,fontWeight:600,cursor:'pointer'}}>Cancel</button></div></div>
                       ) : (
                         <div style={{display:'flex',flexDirection:'column',gap:8}}>
-                          {d.product?.createdBy==='S&A' && !d.client?.is_admin && ['Approved','Denied','Changes Requested'].includes(st) && <button onClick={async()=>{await setDesignStatus(d.id,'Client Review');setReviewing(null);}} style={{padding:'12px',background:'#ffc800',color:'#000',border:'none',borderRadius:10,fontWeight:800,fontSize:15,cursor:'pointer'}}>Send to client for approval</button>}
+                          {(d.product?.custom || (d.product?.productId && d.decorations?.spec?.views?.length)) ? <button onClick={()=>{ if (d.product.custom) { setEditing(d); setReviewing(null); } else window.location.href=`/studio?product=${encodeURIComponent(d.product.productId)}&edit=${d.id}`; }} style={{padding:'12px',background:st==='Changes Requested'?'#ffc800':'#1d1d21',color:st==='Changes Requested'?'#000':'#f4f4f5',border:'1px solid #34343a',borderRadius:10,fontWeight:800,fontSize:15,cursor:'pointer'}}>Edit design</button> : null}
+                          {(d.product?.createdBy==='S&A' || d.product?.needsClientApproval) && !d.client?.is_admin && ['Approved','Denied','Changes Requested'].includes(st) && <button onClick={async()=>{await setDesignStatus(d.id,'Client Review');setReviewing(null);}} style={{padding:'12px',background:'#ffc800',color:'#000',border:'none',borderRadius:10,fontWeight:800,fontSize:15,cursor:'pointer'}}>Send to client for approval</button>}
                           {(st==='Submitted'||st==='Denied') && !awaitingClient(d.product) && <button onClick={async()=>{await setDesignStatus(d.id,'Approved');setReviewing(null);}} style={{padding:'12px',background:'#16a34a',color:'#fff',border:'none',borderRadius:10,fontWeight:800,fontSize:15,cursor:'pointer'}}>Approve</button>}
                           {st!=='Denied' && <button onClick={()=>{setDenying(true);setDenyNote('');}} style={{padding:'12px',background:'#121214',color:'#fca5a5',border:'1px solid rgba(248,113,113,0.4)',borderRadius:10,fontWeight:800,fontSize:15,cursor:'pointer'}}>Deny with a reason</button>}
                           {(st==='Approved'||st==='In Setup'||st==='Live') && (

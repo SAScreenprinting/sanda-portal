@@ -32,6 +32,9 @@ export default function StudioPage() {
   const [saving, setSaving] = useState(false);
   const [forClient, setForClient] = useState(null); // admin only: the client this design is for
   const [forClientName, setForClientName] = useState('');
+  const [editId, setEditId] = useState(null); // admin only: the saved design being changed
+  const [editing, setEditing] = useState(null);
+  const noteRef = useRef('');
   const mountRef = useRef(null);
   const tokenRef = useRef(null);
 
@@ -41,6 +44,7 @@ export default function StudioPage() {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setProductId(qs.get('product'));
     setForClient(qs.get('client'));
+    setEditId(qs.get('edit'));
     setReady(true);
   }, []);
 
@@ -71,12 +75,20 @@ export default function StudioPage() {
         const res = await fetch(`/apps/designer/portal/products/${encodeURIComponent(productId)}/bootstrap`, { cache: 'no-store' });
         if (!res.ok) throw new Error();
         const data = await res.json();
-        setBootstrap({ ...data, customerId: user ? `portal-${user.id}` : null, accountLoginUrl: '/', portal: true });
+        let editDesign = null;
+        if (editId) {
+          const saved = await fetch(`/api/designs/${encodeURIComponent(editId)}`, { cache: 'no-store' });
+          const row = saved.ok ? (await saved.json()).design : null;
+          if (!row?.decorations?.spec?.views?.length) { setError('The saved artwork for this design could not be opened, so it cannot be edited here.'); return; }
+          setEditing(row);
+          editDesign = { views: row.decorations.spec.views, variantId: row.product?.variantId || null };
+        }
+        setBootstrap({ ...data, customerId: user ? `portal-${user.id}` : null, accountLoginUrl: '/', portal: true, editDesign });
       } catch {
         setError('We could not load that product. Please pick another one.');
       }
     })();
-  }, [ready, productId]);
+  }, [ready, productId, editId]);
 
   useDesignerAssets(!!bootstrap);
 
@@ -113,10 +125,10 @@ export default function StudioPage() {
       const variant = (bootstrap.variants || []).find((v) => v.id === d.variantId);
       setSaving(true);
       try {
-        const res = await fetch('/api/designs/create', {
-          method: 'POST',
+        const res = await fetch(editId ? `/api/designs/${encodeURIComponent(editId)}/revise` : '/api/designs/create', {
+          method: editId ? 'PUT' : 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ...d, forClientId: forClient || undefined, variantTitle: variant?.title && variant.title !== 'Default Title' ? variant.title : null }),
+          body: JSON.stringify({ ...d, forClientId: forClient || undefined, changeNote: editId ? noteRef.current : undefined, variantTitle: variant?.title && variant.title !== 'Default Title' ? variant.title : null }),
         });
         const out = await res.json();
         if (!res.ok) throw new Error(out.error || 'Could not save your design.');
@@ -129,7 +141,7 @@ export default function StudioPage() {
     }
     window.addEventListener('sa-designer-complete', onComplete);
     return () => window.removeEventListener('sa-designer-complete', onComplete);
-  }, [bootstrap, forClient]);
+  }, [bootstrap, forClient, editId]);
   const clientQs = forClient ? `client=${encodeURIComponent(forClient)}` : '';
 
   const categories = ['All', ...Array.from(new Set((products || []).map((p) => p.category).filter(Boolean)))];
@@ -138,11 +150,13 @@ export default function StudioPage() {
   return (
     <div style={{ minHeight: '100vh', background: '#0d0d0d', color: '#eee', fontFamily: "var(--font-dm), 'DM Sans', system-ui, sans-serif" }}>
       <div style={{ height: 52, background: '#111', borderBottom: '1px solid #2a2a2a', display: 'flex', alignItems: 'center', gap: 14, padding: '0 16px', position: 'sticky', top: 0, zIndex: 50 }}>
-        <a href={forClient ? '/admin' : '/dashboard'} style={{ color: '#aaa', textDecoration: 'none', fontSize: 13 }}>&larr; {forClient ? 'Admin' : 'Dashboard'}</a>
+        <a href={forClient || editId ? '/admin' : '/dashboard'} style={{ color: '#aaa', textDecoration: 'none', fontSize: 13 }}>&larr; {forClient || editId ? 'Admin' : 'Dashboard'}</a>
         <span style={{ color: '#fff', fontWeight: 700, fontSize: 15, fontFamily: "var(--font-sora), sans-serif", letterSpacing: '-0.01em' }}>Design Studio</span>
         <div style={{ flex: 1 }} />
         {forClient && <span style={{ fontSize: 13, color: '#ffc800', fontWeight: 600 }}>Designing for {forClientName || 'a client'}</span>}
-        {productId && <a href={`/studio${clientQs ? '?' + clientQs : ''}`} style={{ color: '#ffc800', textDecoration: 'none', fontSize: 13, fontWeight: 600 }}>Change product</a>}
+        {editing && <span style={{ fontSize: 13, color: '#ffc800', fontWeight: 600, whiteSpace: 'nowrap' }}>Editing {editing.name}</span>}
+        {editing && <input aria-label="Note to the client about what changed" placeholder="What changed? (the client sees this)" onChange={(e) => { noteRef.current = e.target.value; }} style={{ width: 'min(320px, 40vw)', padding: '7px 10px', background: '#1b1b1b', border: '1px solid #333', color: '#eee', fontSize: 13 }} />}
+        {productId && !editId && <a href={`/studio${clientQs ? '?' + clientQs : ''}`} style={{ color: '#ffc800', textDecoration: 'none', fontSize: 13, fontWeight: 600 }}>Change product</a>}
       </div>
 
       {error && <div style={{ margin: 20, padding: '12px 16px', background: '#3a1414', border: '1px solid #7a2a2a', borderRadius: 8, color: '#ffb4b4', fontSize: 14 }}>{error}</div>}
@@ -194,9 +208,11 @@ export default function StudioPage() {
             {result && (
               <>
                 <div style={{ fontSize: 34, marginBottom: 8 }}>✓</div>
-                <h2 style={{ margin: '0 0 8px', color: '#fff', fontSize: 20 }}>Design #{result.designNumber} saved</h2>
+                <h2 style={{ margin: '0 0 8px', color: '#fff', fontSize: 20 }}>Design #{result.designNumber} {editId ? 'updated' : 'saved'}</h2>
                 <p style={{ margin: '0 0 20px', color: '#aaa', fontSize: 14, lineHeight: 1.5 }}>
-                  {result.forClient
+                  {editId
+                    ? `${result.needsClientApproval ? `Sent to ${result.sentTo} to approve.${result.emailed ? ' They were emailed.' : ' No email was sent.'}` : 'Your changes are saved.'}${result.published ? ' It was already added to a store: that store product does not change by itself.' : ''}`
+                    : result.forClient
                     ? `Sent to ${result.forClient} for approval${result.sku ? ` (SKU ${result.sku})` : ''}. They can publish it to their store once they approve it.${result.emailed ? ' They were emailed.' : ' No email was sent.'}`
                     : result.approved
                       ? `Saved and approved${result.sku ? ` (SKU ${result.sku})` : ''}. You can publish it to your store from Designs.`

@@ -1,6 +1,7 @@
 import { isPortalKey } from '@/lib/podLink';
 import { serviceDb } from '@/lib/apiAuth';
 import { designNumberFromSku } from '@/lib/designSku';
+import { READY } from '@/lib/designRevision';
 
 export const dynamic = 'force-dynamic';
 
@@ -19,14 +20,16 @@ export async function GET(request) {
     || (number ? designs.find((d) => String(d.product?.designNumber || '') === number) : null);
   if (!hit) return Response.json({ design: null });
   const exact = String(hit.product?.sku || '').toUpperCase() === sku;
+  // A change the client has not approved yet is never sent to production: the approved version is used instead
+  const shown = (!READY.includes(hit.product?.status) && hit.decorations?.approved) || null;
   return Response.json({
     design: {
       id: hit.id, name: hit.name, clientId: hit.client_id, sku, productTitle: hit.product?.productTitle || null,
       // For another variant of the design the order's own variant says which color/size, so none is given here.
       variantTitle: exact ? (hit.product?.variantTitle || null) : null,
-      blank: hit.product?.custom?.blank || null,
-      previews: hit.decorations?.previews || {},
-      printFiles: hit.decorations?.printFiles || [],
+      blank: (shown ? shown.blank : hit.product?.custom?.blank) || null,
+      previews: (shown || hit.decorations)?.previews || {},
+      printFiles: (shown || hit.decorations)?.printFiles || [],
     },
   });
 }

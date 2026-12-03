@@ -16,7 +16,7 @@ export async function POST(request, { params }) {
   if (action === 'changes' && !text) return Response.json({ error: 'Tell S&A what to change.' }, { status: 400 });
 
   const db = serviceDb();
-  const { data: row } = await db.from('saved_designs').select('id, name, product').eq('id', id).eq('client_id', auth.user.id).maybeSingle();
+  const { data: row } = await db.from('saved_designs').select('id, name, product, decorations').eq('id', id).eq('client_id', auth.user.id).maybeSingle();
   if (!row) return Response.json({ error: 'Design not found' }, { status: 404 });
   const moved = 'This design is no longer waiting for your approval. Refresh the page.';
   if (row.product?.status !== CLIENT_REVIEW) return Response.json({ error: moved }, { status: 409 });
@@ -25,8 +25,11 @@ export async function POST(request, { params }) {
   const product = action === 'approve'
     ? { ...row.product, status: 'Approved', clientApprovedAt: now, clientNote: '', reviewNote: '', sku: row.product.sku || makeSku(row.product) }
     : { ...row.product, status: CHANGES, clientNote: text };
+  // Once approved, orders use this version, so the earlier approved one is no longer needed
+  const decorations = { ...(row.decorations || {}) };
+  if (action === 'approve') delete decorations.approved;
   // Only if it is still waiting, so an answer can't undo something S&A changed in the meantime
-  const { data: saved, error } = await db.from('saved_designs').update({ product, updated_at: now }).eq('id', id).eq('product->>status', CLIENT_REVIEW).select('id');
+  const { data: saved, error } = await db.from('saved_designs').update({ product, decorations, updated_at: now }).eq('id', id).eq('product->>status', CLIENT_REVIEW).select('id');
   if (error) return Response.json({ error: error.message }, { status: 500 });
   if (!saved?.length) return Response.json({ error: moved }, { status: 409 });
 

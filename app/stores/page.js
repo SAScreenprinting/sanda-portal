@@ -58,9 +58,9 @@ export default function StoresPage() {
       </header>
 
       <div className="sp-card sp-in" style={{ '--i': 1, marginBottom: 14 }}>
-        <div className="sp-panel-head"><h2>Connect with S&amp;A Studios (Shopify app)</h2></div>
+        <div className="sp-panel-head"><h2>Connect the S&amp;A POD Shopify app</h2></div>
         <div className="sp-pad">
-          <p style={{ color: '#dcdce2', fontSize: 14.5, lineHeight: 1.7, margin: '0 0 14px' }}>The easiest way to connect. Install the free <b>S&amp;A Studios</b> app from the Shopify App Store, open <b>S&amp;A POD</b> inside it, and paste this code. When a customer buys one of your POD products, S&amp;A sees the order and prints and ships it.</p>
+          <p style={{ color: '#dcdce2', fontSize: 14.5, lineHeight: 1.7, margin: '0 0 14px' }}>Install the app with the link S&amp;A sent you, open <b>S&amp;A POD</b> in your Shopify admin, and paste this code. When a customer buys one of your POD products, S&amp;A sees the order and prints and ships it.</p>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <input readOnly value={code || 'Loading…'} onFocus={(e) => e.target.select()} style={{ flex: 1, minWidth: 260, padding: '13px 14px', background: '#050506', border: '1px solid var(--line2)', color: 'var(--y)', fontWeight: 700, fontSize: 14, letterSpacing: 0.5, font: 'inherit' }} />
             <button className="sp-btn sp-btn--ghost" type="button" disabled={!code} onClick={() => { navigator.clipboard?.writeText(code); setCopied(true); setTimeout(() => setCopied(false), 1800); }}>{copied ? 'Copied' : 'Copy code'}</button>
@@ -82,8 +82,9 @@ export default function StoresPage() {
         </div>
 
         <div className="sp-card sp-in" style={{ '--i': 2, alignSelf: 'start' }}>
-          <div className="sp-panel-head"><h2>Connect Shopify</h2></div>
+          <div className="sp-panel-head"><h2>Other way: access token</h2></div>
           <form className="sp-pad" onSubmit={connect}>
+            <p style={{ color: 'var(--dim)', fontSize: 12.5, lineHeight: 1.6, margin: '0 0 14px' }}>Skip this if you installed the S&amp;A POD app and used the code above.</p>
             <div className="sp-field"><label>Store address</label><input value={domain} onChange={(e) => setDomain(e.target.value)} placeholder="yourstore.myshopify.com" required /></div>
             <div className="sp-field"><label>Admin API access token</label><input type="password" value={token} onChange={(e) => setToken(e.target.value)} placeholder="shpat_…" autoComplete="off" required /></div>
             {msg && <div className={`sp-msg ${msg.startsWith('ok:') ? 'ok' : 'err'}`}>{msg.slice(msg.indexOf(':') + 1)}</div>}

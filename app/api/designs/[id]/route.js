@@ -13,7 +13,11 @@ export async function GET(request, { params }) {
   if (!user) return Response.json({ error: 'Not signed in' }, { status: 401 });
   const { id } = await params;
   const db = createServiceClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY);
-  const { data } = await db.from('saved_designs').select('*').eq('id', id).eq('client_id', user.id).maybeSingle();
+  // S&A can open any design (to edit it); everyone else only their own
+  const { isAdmin } = await getAuth();
+  let query = db.from('saved_designs').select('*').eq('id', id);
+  if (!isAdmin) query = query.eq('client_id', user.id);
+  const { data } = await query.maybeSingle();
   if (!data) return Response.json({ error: 'Not found' }, { status: 404 });
   return Response.json({ design: data });
 }
@@ -41,7 +45,7 @@ export async function PATCH(request, { params }) {
   const { data: row } = await db.from('saved_designs').select('id, name, client_id, product').eq('id', id).maybeSingle();
   if (!row) return Response.json({ error: 'Not found' }, { status: 404 });
   if (status === CLIENT_REVIEW) {
-    if (row.product?.createdBy !== 'S&A') return Response.json({ error: 'Only designs S&A made can be sent to the client for approval.' }, { status: 400 });
+    if (row.product?.createdBy !== 'S&A' && !row.product?.needsClientApproval) return Response.json({ error: 'Only designs S&A made can be sent to the client for approval.' }, { status: 400 });
     const { data: client } = await db.from('profiles').select('email, is_admin').eq('id', row.client_id).maybeSingle();
     if (!client || client.is_admin || row.client_id === auth.user.id) return Response.json({ error: 'This design is on your own account, so there is no client to approve it.' }, { status: 400 });
     const product = { ...row.product, status, needsClientApproval: true, clientApprovedAt: null, clientNote: '', reviewNote: '', sku: row.product.sku || makeSku(row.product) };

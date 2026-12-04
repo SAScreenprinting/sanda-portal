@@ -13,6 +13,7 @@ import NewDesign from './sections/NewDesign';
 import CustomDesign from './sections/CustomDesign';
 import ShippingLabel from './sections/ShippingLabel';
 import ShippingBilling from './sections/ShippingBilling';
+import CancelledOrders, { CancelBanner, cancelTag } from './sections/CancelledOrders';
 import { adminLabel, awaitingClient } from '@/lib/designApproval';
 
 const ADMIN_PASSWORD = process.env.NEXT_PUBLIC_ADMIN_PASSWORD || 'sanda2024admin';
@@ -619,6 +620,7 @@ export default function AdminPage() {
           <div style={s.sec}>
             <h1 style={s.h1}>S&A POD</h1>
             <p style={{...s.sub,color:'#e4e4e7'}}>Sales of POD client designs. Print each order, then ship it with a tracking number. The tracking number goes straight to the client's store and emails their customer.</p>
+            <CancelledOrders orders={podOrders} onChanged={loadPodOrders} onOpen={o=>{setPodOpen(o.id);setPodMsg('');setPodView(null);setPodZoom(1);setPodTrack({carrier:o.trackingCarrier||'USPS',number:o.trackingNumber||''});}}/>
             <ShippingBilling orders={podOrders} onChanged={loadPodOrders}/>
             <div style={{display:'flex',gap:8,marginBottom:18,flexWrap:'wrap'}}>
               {[['open','Open'],['new','New'],['in_production','In production'],['shipped','Shipped'],['cancelled','Cancelled'],['all','All']].map(([k,l])=>(
@@ -635,7 +637,10 @@ export default function AdminPage() {
                     <div style={{fontSize:13,color:'#e4e4e7',marginTop:3}}>{o.items.map(i=>`${i.quantity}x ${i.design?.name||i.title}`).join(', ')||'Order'}</div>
                     <div style={{fontSize:12,color:'#b3b3bc',marginTop:2}}>{o.customerName||'Customer'} · {new Date(o.placedAt).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})}{o.trackingNumber?` · ${o.trackingCarrier||''} ${o.trackingNumber}`:''}</div>
                   </div>
-                  <span style={{fontSize:12,fontWeight:700,padding:'4px 12px',background:(TONE[o.status]||TONE.new)[0],color:(TONE[o.status]||TONE.new)[1]}}>{LBL[o.status]||o.status}</span>
+                  <span style={{display:'flex',gap:8,alignItems:'center',flexWrap:'wrap'}}>
+                    {cancelTag(o) && <span style={{fontSize:12,fontWeight:700,padding:'4px 12px',background:TONE.cancelled[0],color:TONE.cancelled[1]}}>{cancelTag(o)}</span>}
+                    <span style={{fontSize:12,fontWeight:700,padding:'4px 12px',background:(TONE[o.status]||TONE.new)[0],color:(TONE[o.status]||TONE.new)[1]}}>{LBL[o.status]||o.status}</span>
+                  </span>
                 </div>
               ))}
             </div>
@@ -681,6 +686,7 @@ export default function AdminPage() {
                       <button onClick={()=>setPodOpen(null)} style={{background:'none',border:'none',fontSize:24,cursor:'pointer',color:'#e4e4e7'}}>×</button>
                     </div>
                     <span style={{alignSelf:'flex-start',fontSize:12,fontWeight:700,padding:'4px 12px',background:(TONE[open.status]||TONE.new)[0],color:(TONE[open.status]||TONE.new)[1]}}>{LBL[open.status]||open.status}</span>
+                    <CancelBanner order={open} onChanged={loadPodOrders}/>
                     <div style={{fontSize:14,color:'#e4e4e7',lineHeight:1.7}}>
                       <div style={{fontWeight:700,color:'#f4f4f5'}}>Ship to</div>
                       <div>{open.customerName||'Customer'}</div>
@@ -691,7 +697,7 @@ export default function AdminPage() {
                     </div>
                     {podMsg && <div style={{padding:'10px 12px',border:'1px solid '+(podMsg.startsWith('ok:')?'rgba(52,211,153,0.5)':'rgba(248,113,113,0.5)'),color:podMsg.startsWith('ok:')?'#34d399':'#fca5a5',fontSize:13}}>{podMsg.slice(podMsg.indexOf(':')+1)}</div>}
                     {open.status==='new' && <button disabled={podBusy} onClick={()=>podAct(open.id,{intent:'in_production'})} style={{padding:'12px',background:'#ffc800',color:'#000',border:'none',fontWeight:800,fontSize:14,cursor:'pointer'}}>Start production</button>}
-                    {open.status!=='cancelled' && <ShippingLabel key={open.id} order={open} ready={podLabels} onChanged={loadPodOrders} onTracking={(carrier,number)=>setPodTrack({carrier,number})}/>}
+                    <ShippingLabel key={open.id} order={open} ready={podLabels} onChanged={loadPodOrders} onTracking={(carrier,number)=>setPodTrack({carrier,number})}/>
                     {open.status!=='cancelled' && (
                       <div style={{display:'grid',gap:8}}>
                         <div style={{fontWeight:700,color:'#f4f4f5',fontSize:14}}>Tracking</div>

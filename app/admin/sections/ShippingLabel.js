@@ -96,27 +96,30 @@ export default function ShippingLabel({ order, ready, onChanged, onTracking }) {
   }
 
   let body;
+  const cancelled = order.status === 'cancelled';
   if (label.status === 'bought') {
     body = (
       <>
+        {cancelled && <div style={{ fontSize: 13, color: '#fca5a5', fontWeight: 700 }}>This order was cancelled. Cancel this label to ask for the postage back, and do not mail it.</div>}
         <div style={{ fontSize: 14, color: '#e4e4e7' }}>{label.service} · <b>${Number(label.cost || 0).toFixed(2)}</b><br />{order.trackingNumber}</div>
-        {paid != null && <div style={small}>This label is {versus(label.cost)}.</div>}
+        {paid != null && !cancelled && <div style={small}>This label is {versus(label.cost)}.</div>}
         {label.test && <div style={{ fontSize: 13, color: '#ffc800', fontWeight: 700 }}>Test label. It is not real postage, so do not mail it.</div>}
-        <a href={label.url} target="_blank" rel="noopener noreferrer" style={{ ...main, textAlign: 'center', textDecoration: 'none' }}>Print label (4x6)</a>
-        {!closed && <button type="button" disabled={busy} onClick={refund} style={quiet}>Cancel label</button>}
+        {!cancelled && <a href={label.url} target="_blank" rel="noopener noreferrer" style={{ ...main, textAlign: 'center', textDecoration: 'none' }}>Print label (4x6)</a>}
+        {order.status !== 'shipped' && <button type="button" disabled={busy} onClick={refund} style={cancelled ? main : quiet}>Cancel label</button>}
         {!closed && <div style={small}>Print it, pack the order, then press Mark shipped below. The tracking number is already filled in.</div>}
       </>
     );
-  } else if (closed) {
-    if (paid == null) return null;
-    body = null;
-  } else if (label.status === 'buying') {
+  } else if (label.status === 'buying' && order.status !== 'shipped') {
     body = (
       <>
         <div style={{ fontSize: 13, color: '#ffc800' }}>A label purchase did not finish. Check it before buying again.</div>
         <button type="button" disabled={busy} onClick={async () => { await act({ intent: 'check_label' }); await reload(); }} style={main}>Check label</button>
       </>
     );
+  } else if (closed) {
+    // nothing to buy: a cancelled order only shows this after a label action, to keep its message on screen
+    if (cancelled ? !msg : paid == null) return null;
+    body = null;
   } else if (!ready) {
     body = <div style={small}>Buying labels here is not set up yet. You can still type a tracking number below.</div>;
   } else {

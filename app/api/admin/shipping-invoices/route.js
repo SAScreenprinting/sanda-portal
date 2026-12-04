@@ -40,6 +40,16 @@ export async function POST(request) {
   return Response.json({ ok: true, invoice, orders });
 }
 
+// Admin: bill or skip the shipping on an order that was cancelled after it shipped.
+export async function PATCH(request) {
+  const denied = await adminOnly();
+  if (denied) return denied;
+  const { orderId, bill } = await request.json().catch(() => ({}));
+  if (!orderId || typeof bill !== 'boolean') return Response.json({ error: 'Choose whether to bill it.' }, { status: 400 });
+  const done = await podShipping({ intent: 'decide', orderId, bill });
+  return Response.json(done.ok ? { ok: done.out.ok } : { error: done.out.error }, { status: done.ok ? 200 : 502 });
+}
+
 // Admin: clear a billing attempt that never finished.
 export async function DELETE(request) {
   const denied = await adminOnly();

@@ -16,7 +16,7 @@ export default function ShippingBilling({ orders, onChanged }) {
     if (String(s.invoice || '').startsWith('pending:')) {
       const token = s.invoice.slice('pending:'.length);
       stuck.set(token, [...(stuck.get(token) || []), o]);
-    } else if (o.status === 'shipped' && !s.invoice && cents(s.paid) > 0 && (o.currency || 'USD') === 'USD') {
+    } else if (o.status === 'shipped' && !s.invoice && cents(s.paid) > 0 && (o.currency || 'USD') === 'USD' && (!o.cancelledAt || o.cancelBilling === 'bill')) {
       clients.set(o.clientId, [...(clients.get(o.clientId) || []), o]);
     }
   }
@@ -61,7 +61,7 @@ export default function ShippingBilling({ orders, onChanged }) {
         <div key={clientId} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
           <div style={{ flex: '1 1 240px' }}>
             <div style={{ color: '#f4f4f5', fontSize: 14 }}><b>{dollars(list.reduce((n, o) => n + cents(o.shipping.paid), 0))}</b> · {nameOf(list)}</div>
-            <div style={{ fontSize: 12, color: '#b3b3bc', marginTop: 3, lineHeight: 1.6 }}>{list.map((o) => `${o.name} $${Number(o.shipping.paid).toFixed(2)}${o.shipping.otherItems ? ' (has their own items too)' : ''}`).join(', ')}</div>
+            <div style={{ fontSize: 12, color: '#b3b3bc', marginTop: 3, lineHeight: 1.6 }}>{list.map((o) => `${o.name} $${Number(o.shipping.paid).toFixed(2)}${o.shipping.otherItems ? ' (has their own items too)' : ''}${o.cancelledAt ? ' (cancelled after shipping)' : ''}`).join(', ')}</div>
           </div>
           <button type="button" disabled={busy} onClick={() => bill(clientId, nameOf(list), list)} style={{ padding: '10px 14px', background: '#ffc800', color: '#000', border: 'none', fontWeight: 800, fontSize: 13, cursor: 'pointer' }}>{busy ? 'Working…' : 'Create invoice'}</button>
         </div>
